@@ -34,3 +34,8 @@ android/key.properties
 
 # Misc
 *.log
+
+# GlowCam (native iOS) – project sinh bởi XcodeGen
+GlowCam/*.xcodeproj/
+GlowCam/build/
+DerivedData/

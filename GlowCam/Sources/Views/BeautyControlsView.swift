@@ -1,0 +1,119 @@
+import SwiftUI
+
+/// Bảng làm đẹp kiểu app camera: chọn tính năng → kéo 1 thanh trượt; tab Bộ lọc.
+struct BeautyControlsView: View {
+    @Binding var settings: BeautySettings
+    var resetValue: BeautySettings = .default
+
+    @State private var tab: Tab = .beauty
+    @State private var selected: BeautyFeature = .smoothing
+
+    enum Tab: String, CaseIterable { case beauty = "Làm đẹp", filter = "Bộ lọc" }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            sliderRow
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 18) {
+                    if tab == .beauty {
+                        ForEach(BeautyFeature.allCases) { featureButton($0) }
+                    } else {
+                        ForEach(FilterPreset.allCases) { filterButton($0) }
+                    }
+                }
+                .padding(.horizontal, 4)
+            }
+
+            HStack(spacing: 22) {
+                ForEach(Tab.allCases, id: \.self) { t in
+                    Button(t.rawValue) { withAnimation(.snappy) { tab = t } }
+                        .font(.subheadline.weight(tab == t ? .bold : .regular))
+                        .foregroundStyle(tab == t ? Color.accentColor : .white.opacity(0.7))
+                }
+                Spacer()
+                Button {
+                    settings = resetValue
+                } label: {
+                    Label("Đặt lại", systemImage: "arrow.counterclockwise")
+                        .font(.caption)
+                }
+                .foregroundStyle(.white.opacity(0.8))
+            }
+        }
+        .padding(16)
+        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(.horizontal, 10)
+    }
+
+    private var sliderRow: some View {
+        HStack(spacing: 10) {
+            Text(tab == .beauty ? selected.title : "Cường độ")
+                .font(.caption.weight(.semibold))
+                .frame(width: 66, alignment: .leading)
+            Slider(value: sliderBinding, in: 0...1)
+                .disabled(tab == .filter && settings.filter == .none)
+            Text("\(Int(sliderBinding.wrappedValue * 100))")
+                .font(.caption.monospacedDigit())
+                .frame(width: 30, alignment: .trailing)
+        }
+        .foregroundStyle(.white)
+    }
+
+    private var sliderBinding: Binding<Double> {
+        if tab == .beauty {
+            return Binding(get: { settings[selected] }, set: { settings[selected] = $0 })
+        }
+        return $settings.filterIntensity
+    }
+
+    private func featureButton(_ feature: BeautyFeature) -> some View {
+        let isOn = selected == feature
+        return Button { selected = feature } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .fill(isOn ? Color.accentColor : .white.opacity(0.15))
+                        .frame(width: 48, height: 48)
+                    Image(systemName: feature.icon)
+                        .font(.system(size: 20))
+                        .foregroundStyle(.white)
+                }
+                .overlay(alignment: .topTrailing) {
+                    if settings[feature] > 0.01 {
+                        Circle().fill(Color.accentColor).frame(width: 8, height: 8)
+                            .overlay(Circle().stroke(.black, lineWidth: 1))
+                    }
+                }
+                Text(feature.title).font(.caption2)
+                    .foregroundStyle(isOn ? Color.accentColor : .white)
+            }
+        }
+    }
+
+    private func filterButton(_ preset: FilterPreset) -> some View {
+        let isOn = settings.filter == preset
+        return Button { settings.filter = preset } label: {
+            VStack(spacing: 6) {
+                Circle()
+                    .fill(LinearGradient(colors: preset.swatch, startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 48, height: 48)
+                    .overlay(Circle().stroke(isOn ? Color.accentColor : .clear, lineWidth: 3))
+                    .overlay {
+                        if preset == .none {
+                            Image(systemName: "nosign").foregroundStyle(.black.opacity(0.6))
+                        }
+                    }
+                Text(preset.title).font(.caption2)
+                    .foregroundStyle(isOn ? Color.accentColor : .white)
+            }
+        }
+    }
+}
+
+#Preview {
+    ZStack {
+        Color.gray
+        BeautyControlsView(settings: .constant(.default))
+    }
+}

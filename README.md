@@ -2,6 +2,8 @@
 
 Ứng dụng iPhone xem camera **Tapo C200** trực tiếp qua **RTSP** (độ trễ thấp bằng libVLC) và điều khiển **PTZ** qua **ONVIF** — chạy gọn trên iPhone, **không cần server riêng**.
 
+> 📸 Repo này còn có app **GlowCam** (camera làm đẹp native iOS + chọn ảnh từ video) trong thư mục [`GlowCam/`](GlowCam/README.md).
+
 ## Tính năng
 - 🎥 Live view độ trễ thấp (libVLC, RTSP over TCP, network-caching thấp)
 - 🔲 Lưới nhiều camera (dùng stream SD cho nhẹ), chạm để mở fullscreen HD
