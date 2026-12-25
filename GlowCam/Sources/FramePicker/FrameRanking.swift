@@ -57,6 +57,15 @@ enum FrameRanking {
         max(8, min(48, Int(duration * 4)))
     }
 
+    /// `count` khung liên tiếp từ `start`, mỗi khung cách `stride` khung hình, không vượt quá `duration`.
+    static func burstTimes(start: Double, count: Int, frameRate: Double, stride: Int, duration: Double) -> [Double] {
+        guard count > 0, frameRate > 0, duration > 0 else { return [] }
+        let step = Double(max(stride, 1)) / frameRate
+        let lastStart = max(0, duration - step * Double(count - 1) - 0.001)
+        let s = min(max(start, 0), lastStart)
+        return (0..<count).map { min(s + Double($0) * step, duration) }
+    }
+
     /// Các mốc thời gian chia đều (lấy giữa mỗi đoạn).
     static func evenlySpacedTimes(duration: Double, count: Int) -> [Double] {
         guard duration > 0, count > 0 else { return [] }

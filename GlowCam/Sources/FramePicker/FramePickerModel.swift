@@ -26,6 +26,7 @@ final class FramePickerModel {
     var isAnalyzing = false
     var analyzeProgress: Double = 0
     var isCapturing = false
+    var batchProgress: Double?          // đang tách nhiều khung
     var toast: String?
 
     @ObservationIgnored private var timeObserver: Any?
@@ -109,6 +110,33 @@ final class FramePickerModel {
     func capture(at time: Double) async {
         seek(to: time)
         await captureCurrentFrame()
+    }
+
+    /// Tách `count` khung chia đều cả video.
+    func extractEvenly(count: Int) async {
+        await extractBatch(FrameRanking.evenlySpacedTimes(duration: duration, count: count))
+    }
+
+    /// Chụp liên tục: `count` khung kể từ vị trí hiện tại, cách nhau `stride` khung hình.
+    func extractBurst(count: Int, stride: Int) async {
+        await extractBatch(FrameRanking.burstTimes(start: currentTime, count: count, frameRate: frameRate,
+                                                   stride: stride, duration: duration))
+    }
+
+    private func extractBatch(_ times: [Double]) async {
+        guard !times.isEmpty, batchProgress == nil else { return }
+        if isPlaying { togglePlay() }
+        batchProgress = 0
+        let frames = await FrameExtractor.frames(from: asset, at: times) { p in
+            Task { @MainActor [weak self] in self?.batchProgress = p }
+        }
+        picked.append(contentsOf: frames.map { PickedFrame(image: $0.0, time: $0.1) })
+        batchProgress = nil
+        showToast("Đã tách \(frames.count) khung")
+    }
+
+    func removeAll() {
+        picked.removeAll()
     }
 
     func remove(_ frame: PickedFrame) {

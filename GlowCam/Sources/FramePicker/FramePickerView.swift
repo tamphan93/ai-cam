@@ -7,6 +7,7 @@ struct FramePickerView: View {
     let item: VideoItem
     @State private var model: FramePickerModel
     @State private var editing: PickedFrame?
+    @State private var showCollage = false
     @Environment(\.dismiss) private var dismiss
 
     init(item: VideoItem) {
@@ -45,6 +46,9 @@ struct FramePickerView: View {
         .foregroundStyle(.white)
         .task { await model.load() }
         .onDisappear { model.teardown() }
+        .fullScreenCover(isPresented: $showCollage) {
+            CollageView(images: model.picked.map(\.image))
+        }
         .fullScreenCover(item: $editing) { frame in
             PhotoEditorView(image: frame.image,
                             initialSettings: item.isFreshRecording ? .off : .default)
@@ -166,6 +170,27 @@ struct FramePickerView: View {
 
             Spacer()
 
+            Menu {
+                Section("Chụp liên tục từ vị trí này") {
+                    Button("10 khung liên tiếp") { Task { await model.extractBurst(count: 10, stride: 1) } }
+                    Button("10 khung, cách 3 khung") { Task { await model.extractBurst(count: 10, stride: 3) } }
+                }
+                Section("Chia đều cả video") {
+                    ForEach([5, 10, 20], id: \.self) { n in
+                        Button("\(n) khung") { Task { await model.extractEvenly(count: n) } }
+                    }
+                }
+            } label: {
+                if let p = model.batchProgress {
+                    ProgressView(value: p).progressViewStyle(.circular).tint(.white)
+                        .frame(width: 30)
+                } else {
+                    Image(systemName: "square.stack.3d.down.right").font(.title2)
+                }
+            }
+            .disabled(model.batchProgress != nil)
+            .accessibilityLabel("Tách nhiều khung")
+
             Button { Task { await model.captureCurrentFrame() } } label: {
                 HStack(spacing: 6) {
                     if model.isCapturing {
@@ -244,9 +269,26 @@ struct FramePickerView: View {
                     Text("Đã lấy (\(model.picked.count)) · chạm để làm đẹp")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button { Task { await model.saveAllPicked() } } label: {
-                        Label("Lưu tất cả", systemImage: "square.and.arrow.down")
+                    Menu {
+                        Button { Task { await model.saveAllPicked() } } label: {
+                            Label("Lưu tất cả vào Ảnh", systemImage: "square.and.arrow.down")
+                        }
+                        Button { showCollage = true } label: {
+                            Label("Ghép ảnh", systemImage: "square.grid.2x2")
+                        }
+                        .disabled(model.picked.count < 2)
+                        Button(role: .destructive) { model.removeAll() } label: {
+                            Label("Bỏ hết", systemImage: "trash")
+                        }
+                    } label: {
+                        Label("Tuỳ chọn", systemImage: "ellipsis.circle")
                             .font(.caption.weight(.semibold))
+                    }
+                    if model.picked.count >= 2 {
+                        Button { showCollage = true } label: {
+                            Label("Ghép", systemImage: "square.grid.2x2")
+                                .font(.caption.weight(.semibold))
+                        }
                     }
                 }
                 ScrollView(.horizontal, showsIndicators: false) {

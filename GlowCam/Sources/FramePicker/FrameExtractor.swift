@@ -15,6 +15,24 @@ enum FrameExtractor {
         return (UIImage(cgImage: result.image), result.actualTime.seconds)
     }
 
+    /// Lấy nhiều khung chính xác (độ phân giải gốc) bằng 1 generator.
+    static func frames(from asset: AVAsset, at times: [Double],
+                       progress: (Double) -> Void) async -> [(UIImage, Double)] {
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        var out: [(UIImage, Double)] = []
+        for (i, t) in times.enumerated() {
+            if Task.isCancelled { break }
+            if let r = try? await generator.image(at: CMTime(seconds: t, preferredTimescale: 600)) {
+                out.append((UIImage(cgImage: r.image), r.actualTime.seconds))
+            }
+            progress(Double(i + 1) / Double(max(times.count, 1)))
+        }
+        return out
+    }
+
     /// Ảnh nhỏ cho dải thumbnail.
     static func thumbnails(from asset: AVAsset, duration: Double, count: Int) async -> [UIImage] {
         guard duration > 0, count > 0 else { return [] }
