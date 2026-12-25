@@ -10,6 +10,8 @@ struct FaceGeometry {
     var nose: CGPoint?
     /// Đường viền hàm (từ thái dương bên này, qua cằm, sang bên kia).
     var contour: [CGPoint]
+    var outerLips: [CGPoint] = []
+    var innerLips: [CGPoint] = []
 
     func translated(dx: CGFloat, dy: CGFloat) -> FaceGeometry {
         let t = CGAffineTransform(translationX: dx, y: dy)
@@ -17,7 +19,9 @@ struct FaceGeometry {
                             leftEye: leftEye?.applying(t),
                             rightEye: rightEye?.applying(t),
                             nose: nose?.applying(t),
-                            contour: contour.map { $0.applying(t) })
+                            contour: contour.map { $0.applying(t) },
+                            outerLips: outerLips.map { $0.applying(t) },
+                            innerLips: innerLips.map { $0.applying(t) })
     }
 
     func scaled(by s: CGFloat) -> FaceGeometry {
@@ -26,7 +30,9 @@ struct FaceGeometry {
                             leftEye: leftEye?.applying(t),
                             rightEye: rightEye?.applying(t),
                             nose: nose?.applying(t),
-                            contour: contour.map { $0.applying(t) })
+                            contour: contour.map { $0.applying(t) },
+                            outerLips: outerLips.map { $0.applying(t) },
+                            innerLips: innerLips.map { $0.applying(t) })
     }
 }
 
@@ -59,7 +65,9 @@ enum FaceDetector {
                 leftEye: center(lm?.leftEye),
                 rightEye: center(lm?.rightEye),
                 nose: center(lm?.nose),
-                contour: lm?.faceContour?.pointsInImage(imageSize: size) ?? []
+                contour: lm?.faceContour?.pointsInImage(imageSize: size) ?? [],
+                outerLips: lm?.outerLips?.pointsInImage(imageSize: size) ?? [],
+                innerLips: lm?.innerLips?.pointsInImage(imageSize: size) ?? []
             )
         }
     }

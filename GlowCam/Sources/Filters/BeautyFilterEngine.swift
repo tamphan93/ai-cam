@@ -42,11 +42,20 @@ final class BeautyFilterEngine {
         if s.smoothing > 0.01 {
             image = smoothSkin(image, faces: faces, amount: s.smoothing)
         }
+        if !faces.isEmpty, s.lipstick > 0.01 || s.blush > 0.01 {
+            image = makeup(image, faces: faces, settings: s)
+        }
         if s.whitening > 0.01 {
             image = whiten(image, amount: s.whitening)
         }
         if s.rosy > 0.01 {
             image = rosy(image, amount: s.rosy)
+        }
+        if s.sharpen > 0.01 {
+            image = image.applyingFilter("CISharpenLuminance", parameters: [
+                kCIInputSharpnessKey: 0.8 * s.sharpen,
+                kCIInputRadiusKey: 1.5 * max(min(extent.width, extent.height) / 1080, 0.5),
+            ]).cropped(to: extent)
         }
         image = s.filter.apply(to: image, intensity: s.filterIntensity)
         return image.cropped(to: extent)
@@ -117,6 +126,112 @@ final class BeautyFilterEngine {
             }
         }
         return mask
+    }
+
+    // MARK: - Trang điểm (son môi, má hồng)
+
+    private func makeup(_ input: CIImage, faces: [FaceGeometry], settings s: BeautySettings) -> CIImage {
+        let extent = input.extent
+        var image = input
+
+        if s.lipstick > 0.01 {
+            let c = s.lipColor.rgb
+            let tinted = CIImage(color: CIColor(red: c.r, green: c.g, blue: c.b))
+                .cropped(to: extent)
+                .applyingFilter("CISoftLightBlendMode", parameters: [kCIInputBackgroundImageKey: image])
+                // Soft light khá nhẹ → chồng thêm multiply cho màu son rõ hơn
+                .applyingFilter("CIMultiplyBlendMode", parameters: [
+                    kCIInputBackgroundImageKey: CIImage(color: CIColor(red: 0.5 + c.r / 2, green: 0.5 + c.g / 2, blue: 0.5 + c.b / 2)).cropped(to: extent),
+                ])
+            var mask = CIImage(color: .black).cropped(to: extent)
+            for face in faces {
+                let feather = max(face.bounds.width * 0.012, 1)
+                if let lips = Self.polygonMask(outer: face.outerLips, inner: face.innerLips,
+                                               extent: extent, feather: feather) {
+                    mask = lips.applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: mask])
+                }
+            }
+            let k = CGFloat(0.85 * s.lipstick)
+            image = tinted.applyingFilter("CIBlendWithMask", parameters: [
+                kCIInputBackgroundImageKey: image,
+                kCIInputMaskImageKey: mask.colorMatrix(r: k, g: k, b: k),
+            ]).cropped(to: extent)
+        }
+
+        if s.blush > 0.01 {
+            let blushColor = CIImage(color: CIColor(red: 1.0, green: 0.42, blue: 0.52)).cropped(to: extent)
+                .applyingFilter("CISoftLightBlendMode", parameters: [kCIInputBackgroundImageKey: image])
+            var mask = CIImage(color: .black).cropped(to: extent)
+            for face in faces {
+                for cheek in Self.cheekCenters(face) {
+                    let r = face.bounds.width * 0.2
+                    if let g = CIFilter(name: "CIRadialGradient", parameters: [
+                        "inputCenter": CIVector(cgPoint: cheek),
+                        "inputRadius0": r * 0.2,
+                        "inputRadius1": r,
+                        "inputColor0": CIColor.white,
+                        "inputColor1": CIColor.black,
+                    ])?.outputImage?.cropped(to: extent) {
+                        mask = g.applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: mask])
+                    }
+                }
+            }
+            let k = CGFloat(0.9 * s.blush)
+            image = blushColor.applyingFilter("CIBlendWithMask", parameters: [
+                kCIInputBackgroundImageKey: image,
+                kCIInputMaskImageKey: mask.colorMatrix(r: k, g: k, b: k),
+            ]).cropped(to: extent)
+        }
+        return image
+    }
+
+    /// Tâm 2 gò má: dưới mắt, lệch ra phía ngoài mặt.
+    static func cheekCenters(_ face: FaceGeometry) -> [CGPoint] {
+        let b = face.bounds
+        let eyes = [face.leftEye, face.rightEye].compactMap { $0 }
+        if eyes.count == 2 {
+            return eyes.map { eye in
+                let outward: CGFloat = eye.x >= b.midX ? 1 : -1
+                return CGPoint(x: eye.x + outward * b.width * 0.05, y: eye.y - b.height * 0.27)
+            }
+        }
+        // Dự phòng khi không có điểm mắt (gốc dưới-trái: má ở khoảng 40% chiều cao từ dưới lên)
+        return [CGPoint(x: b.minX + b.width * 0.25, y: b.minY + b.height * 0.4),
+                CGPoint(x: b.maxX - b.width * 0.25, y: b.minY + b.height * 0.4)]
+    }
+
+    /// Mặt nạ đa giác (môi ngoài trừ môi trong), viền mờ `feather`. Toạ độ Core Image.
+    static func polygonMask(outer: [CGPoint], inner: [CGPoint], extent: CGRect, feather: CGFloat) -> CIImage? {
+        guard outer.count >= 3 else { return nil }
+        let xs = outer.map(\.x), ys = outer.map(\.y)
+        let box = CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+            .insetBy(dx: -feather * 3, dy: -feather * 3)
+            .intersection(extent)
+            .integral
+        let w = Int(box.width), h = Int(box.height)
+        guard w > 0, h > 0,
+              let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceGray(),
+                                  bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        // CGContext và Core Image cùng gốc dưới-trái → chỉ cần dịch.
+        ctx.translateBy(x: -box.minX, y: -box.minY)
+        let path = CGMutablePath()
+        path.addLines(between: outer)
+        path.closeSubpath()
+        if inner.count >= 3 {
+            path.addLines(between: inner)
+            path.closeSubpath()
+        }
+        ctx.setFillColor(gray: 1, alpha: 1)
+        ctx.addPath(path)
+        ctx.fillPath(using: .evenOdd)
+        guard let cg = ctx.makeImage() else { return nil }
+        return CIImage(cgImage: cg)
+            .transformed(by: CGAffineTransform(translationX: box.minX, y: box.minY))
+            .clampedToExtent()
+            .applyingGaussianBlur(sigma: feather)
+            .cropped(to: box)
+            .composited(over: CIImage(color: .black).cropped(to: extent))
     }
 
     // MARK: - Trắng da / hồng hào

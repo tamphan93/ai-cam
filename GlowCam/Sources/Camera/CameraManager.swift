@@ -361,3 +361,7 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
         }
     }
 }
+
+/// Trạng thái nội bộ được đồng bộ bằng sessionQueue / dataQueue / LockedBox,
+/// trạng thái UI chỉ đổi trên main thread.
+extension CameraManager: @unchecked Sendable {}

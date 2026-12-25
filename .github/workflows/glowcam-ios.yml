@@ -71,7 +71,7 @@ jobs:
 
       - name: Upload log
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: xcodebuild-log
           path: GlowCam/build.log

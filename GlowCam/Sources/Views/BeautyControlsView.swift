@@ -14,6 +14,10 @@ struct BeautyControlsView: View {
         VStack(spacing: 14) {
             sliderRow
 
+            if tab == .beauty, selected == .lipstick {
+                lipColorRow
+            }
+
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 18) {
                     if tab == .beauty {
@@ -58,6 +62,26 @@ struct BeautyControlsView: View {
                 .frame(width: 30, alignment: .trailing)
         }
         .foregroundStyle(.white)
+    }
+
+    private var lipColorRow: some View {
+        HStack(spacing: 14) {
+            ForEach(LipColor.allCases) { color in
+                let c = color.rgb
+                Button {
+                    settings.lipColor = color
+                    if settings.lipstick < 0.05 { settings.lipstick = 0.5 }
+                } label: {
+                    Circle()
+                        .fill(Color(red: c.r, green: c.g, blue: c.b))
+                        .frame(width: 26, height: 26)
+                        .overlay(Circle().stroke(.white, lineWidth: settings.lipColor == color ? 2.5 : 0))
+                }
+                .accessibilityLabel("Son \(color.title)")
+            }
+            Spacer()
+            Text(settings.lipColor.title).font(.caption).foregroundStyle(.white.opacity(0.8))
+        }
     }
 
     private var sliderBinding: Binding<Double> {
