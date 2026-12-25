@@ -1,5 +1,7 @@
 # GlowCam – Camera làm đẹp cho iOS (SwiftUI, native)
 
+[![GlowCam iOS](https://github.com/tamphan93/ai-cam/actions/workflows/glowcam-ios.yml/badge.svg)](https://github.com/tamphan93/ai-cam/actions/workflows/glowcam-ios.yml)
+
 App chụp ảnh / quay video **làm đẹp thời gian thực** (theo phong cách các app camera làm đẹp),
 kèm tính năng **tự chọn ảnh từ video đã quay**.
 
@@ -10,9 +12,13 @@ kèm tính năng **tự chọn ảnh từ video đã quay**.
   - **Mịn da**: làm mờ vùng da, giữ nét mắt/môi/tóc, chỉ áp vào vùng mặt (dò bằng Vision)
   - **Trắng da**, **Hồng hào**
   - **Gọn mặt** và **Mắt to**: biến dạng cục bộ theo điểm mốc khuôn mặt (Vision landmarks + Metal warp kernel)
+  - **Son môi** (5 màu, mặt nạ theo viền môi), **Má hồng**, **Làm nét**
 - 9 **bộ lọc màu** (Tự nhiên, Hồng, Trong trẻo, Ấm, Lạnh, Hoài cổ, Phai, Đen trắng) + chỉnh cường độ
 - Giữ nút **so sánh** để xem ảnh gốc
 - Camera trước/sau; camera trước lật như gương
+- **Hẹn giờ** 3s / 10s, **tỉ lệ khung** 9:16 / 3:4 / 1:1 (áp cho cả ảnh và video)
+- **Chạm để lấy nét + đo sáng**, **pinch để zoom** 1x–5x
+- **Cài đặt**: quay 30/60 fps, nén HEVC, tự lưu video, lật ảnh camera trước
 - Chế độ **Ảnh** (lưu thẳng vào thư viện Ảnh) và **Video** (quay video **đã làm đẹp** kèm âm thanh)
 - Thông số làm đẹp được nhớ giữa các lần mở app
 
@@ -21,10 +27,12 @@ Tự mở sau khi quay xong, hoặc bấm **"Ảnh từ video"** để chọn vi
 - Thanh tua có **dải thumbnail**, kéo để tua **chính xác từng khung** (seek tolerance = 0)
 - Nút **lùi/tiến 1 khung hình**, hiện số khung và fps
 - **"Lấy khung này"**: trích khung ở **độ phân giải gốc**, lấy được nhiều khung
+- **Tách nhiều khung**: chụp liên tục 10 khung từ vị trí đang xem, hoặc 5/10/20 khung chia đều cả video
 - **"Gợi ý khung đẹp"** (AI, chạy trên máy): lấy mẫu cả video, chấm điểm bằng
   `VNDetectFaceCaptureQualityRequest` (mắt mở, mặt nét, góc mặt) + độ nét tổng thể,
   đề xuất ~6 khung tốt nhất (có điểm số); bấm ➕ để lấy luôn
-- Khay ảnh đã lấy: chạm vào để **làm đẹp tiếp** (trình sửa ảnh), hoặc **Lưu tất cả**
+- Khay ảnh đã lấy: chạm vào để **làm đẹp tiếp** (trình sửa ảnh), **Lưu tất cả**, hoặc **Ghép ảnh**
+- **Ghép ảnh** kiểu photobooth: 7 bố cục (2 dọc/ngang, dải 3/4, lưới 4/6/9), màu nền, viền bo góc
 - Lưu / chia sẻ video vừa quay
 
 ### ✨ Trình sửa ảnh
@@ -56,6 +64,13 @@ xcodebuild -project GlowCam.xcodeproj -scheme GlowCam \
 > `BeautyKernels.metal` thành Core Image kernel. Nếu kernel không nạp được, "Mắt to" tự
 > chuyển sang `CIBumpDistortion`, còn "Gọn mặt" sẽ tắt.
 
+## CI
+Mỗi lần push thay đổi trong `GlowCam/`, GitHub Actions (`.github/workflows/glowcam-ios.yml`) chạy
+`xcodegen` + `xcodebuild test` trên simulator macOS. Lỗi biên dịch / cảnh báo hiện thành annotation trên commit.
+
+Unit test (`GlowCam/Tests`): chấm điểm khung đẹp, hình học camera (cắt khung, quy đổi điểm chạm),
+mặt nạ môi, bố cục ghép ảnh, di chuyển dữ liệu cài đặt, định dạng thời gian.
+
 ## Cấu trúc code
 ```
 GlowCam/
@@ -79,12 +94,15 @@ GlowCam/
     │   ├── FrameExtractor.swift     # trích khung chính xác + chấm điểm khung đẹp
     │   ├── PlayerView.swift
     │   └── PickedMovie.swift        # nhập video từ thư viện Ảnh
+    │   ├── FrameRanking.swift       # logic chọn khung đẹp / chụp liên tục (thuần, có test)
+    ├── Collage/                     # bố cục + màn ghép ảnh
     ├── Editor/PhotoEditorView.swift # làm đẹp ảnh tĩnh
-    ├── Views/                       # CameraView, BeautyControlsView, MetalPreview
-    └── Utils/                       # PhotoLibrary, LockedBox, helpers
+    ├── Views/                       # CameraView, BeautyControlsView, SettingsView, MetalPreview
+    └── Utils/                       # PhotoLibrary, AppPreferences, TempFiles, LockedBox, helpers
+    Camera/CameraGeometry.swift      # tỉ lệ khung, hẹn giờ, quy đổi toạ độ preview ↔ cảm biến
 ```
 
 ## Gợi ý phát triển tiếp
-- Thêm icon app (ảnh 1024×1024 vào `AppIcon.appiconset`)
-- Sticker / AR theo khuôn mặt, hẹn giờ chụp, tỉ lệ khung 1:1 / 3:4
-- Quay HEVC/4K, chọn 60 fps để có nhiều khung hơn khi chọn ảnh từ video
+- Sticker / AR theo khuôn mặt
+- Quay 4K, xuất GIF / Live Photo từ đoạn video đã chọn
+- Lưu bộ thông số làm đẹp yêu thích (preset cá nhân)

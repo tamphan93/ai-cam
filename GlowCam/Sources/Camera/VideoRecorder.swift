@@ -15,7 +15,8 @@ final class VideoRecorder {
     private var sessionStarted = false
     private var finishing = false
 
-    init(size: CGSize, context: CIContext, includeAudio: Bool) throws {
+    init(size: CGSize, context: CIContext, includeAudio: Bool,
+         codec: AVVideoCodecType = .h264, fps: Int = 30) throws {
         self.size = size
         self.context = context
         url = FileManager.default.temporaryDirectory
@@ -23,10 +24,14 @@ final class VideoRecorder {
         writer = try AVAssetWriter(outputURL: url, fileType: .mov)
 
         videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoCodecKey: codec,
             AVVideoWidthKey: Int(size.width),
             AVVideoHeightKey: Int(size.height),
-            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 12_000_000],
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: AppPreferences.bitrate(width: Int(size.width), height: Int(size.height),
+                                                                 fps: fps, hevc: codec == .hevc),
+                AVVideoExpectedSourceFrameRateKey: fps,
+            ],
         ])
         videoInput.expectsMediaDataInRealTime = true
         adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: videoInput, sourcePixelBufferAttributes: [

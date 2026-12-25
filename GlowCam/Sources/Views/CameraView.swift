@@ -18,6 +18,7 @@ struct CameraView: View {
     @State private var timerTask: Task<Void, Never>?
     @State private var zoomBase: CGFloat = 1
     @State private var focusVisible = false
+    @State private var showSettings = false
 
     @Environment(\.scenePhase) private var scenePhase
 
@@ -125,6 +126,9 @@ struct CameraView: View {
         .fullScreenCover(item: $editingImage) { item in
             PhotoEditorView(image: item.image, initialSettings: .default)
         }
+        .sheet(isPresented: $showSettings, onDismiss: { camera.applyPreferences() }) {
+            SettingsView()
+        }
         .sheet(item: $viewingPhoto) { item in
             PhotoViewer(image: item.image)
         }
@@ -144,7 +148,11 @@ struct CameraView: View {
     // MARK: - Thanh trên
 
     private var topBar: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 10) {
+            Button { showSettings = true } label: { circleIcon("gearshape") }
+                .disabled(camera.isRecording)
+                .accessibilityLabel("Cài đặt")
+
             PhotosPicker(selection: $photoPick, matching: .images) {
                 circleIcon("photo.on.rectangle")
             }
@@ -154,7 +162,7 @@ struct CameraView: View {
                 Text(camera.aspect.rawValue)
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.white)
-                    .frame(width: 42, height: 42)
+                    .frame(width: 38, height: 38)
                     .background(.black.opacity(0.4), in: Circle())
             }
             .disabled(camera.isRecording)
@@ -312,9 +320,9 @@ struct CameraView: View {
 
     private func circleIcon(_ name: String) -> some View {
         Image(systemName: name)
-            .font(.system(size: 18, weight: .medium))
+            .font(.system(size: 17, weight: .medium))
             .foregroundStyle(.white)
-            .frame(width: 42, height: 42)
+            .frame(width: 38, height: 38)
             .background(.black.opacity(0.4), in: Circle())
     }
 

@@ -116,6 +116,7 @@ final class CameraManager: NSObject {
             session.addInput(input)
             videoInput = input
         }
+        applyFrameRate()
 
         if withAudio, let mic = AVCaptureDevice.default(for: .audio),
            let micInput = try? AVCaptureDeviceInput(device: mic), session.canAddInput(micInput) {
@@ -154,9 +155,52 @@ final class CameraManager: NSObject {
             }
             if connection.isVideoMirroringSupported {
                 connection.automaticallyAdjustsVideoMirroring = false
-                connection.isVideoMirrored = (currentPosition == .front)
+                let mirror = output === photoCaptureOutput ? AppPreferences.mirrorFrontPhoto : true
+                connection.isVideoMirrored = (currentPosition == .front) && mirror
             }
         }
+    }
+
+    /// Áp lại tuỳ chọn sau khi đóng màn Cài đặt.
+    func applyPreferences() {
+        guard !isRecording else { return }
+        sessionQueue.async {
+            guard self.configured else { return }
+            self.session.beginConfiguration()
+            self.applyFrameRate()
+            self.updateConnections()
+            self.session.commitConfiguration()
+        }
+    }
+
+    /// 30 fps: preset 1080p. 60 fps: chọn format 1920x1080 hỗ trợ 60 fps (nếu có).
+    private func applyFrameRate() {
+        guard let device = videoInput?.device else { return }
+        let fps = AppPreferences.videoFPS
+        if fps <= 30 {
+            if session.sessionPreset != .hd1920x1080, session.canSetSessionPreset(.hd1920x1080) {
+                session.sessionPreset = .hd1920x1080
+            }
+            return
+        }
+        let candidates = device.formats.filter { f in
+            let d = CMVideoFormatDescriptionGetDimensions(f.formatDescription)
+            return d.width == 1920 && d.height == 1080
+                && f.videoSupportedFrameRateRanges.contains { $0.maxFrameRate >= Double(fps) }
+        }
+        let fullRange = candidates.first {
+            CMFormatDescriptionGetMediaSubType($0.formatDescription) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+        }
+        guard let format = fullRange ?? candidates.first, (try? device.lockForConfiguration()) != nil else {
+            if session.canSetSessionPreset(.hd1920x1080) { session.sessionPreset = .hd1920x1080 }
+            DispatchQueue.main.async { self.message = "Camera này không hỗ trợ 60 fps, đang dùng 30 fps." }
+            return
+        }
+        device.activeFormat = format
+        let duration = CMTime(value: 1, timescale: CMTimeScale(fps))
+        device.activeVideoMinFrameDuration = duration
+        device.activeVideoMaxFrameDuration = duration
+        device.unlockForConfiguration()
     }
 
     private static func camera(for position: AVCaptureDevice.Position) -> AVCaptureDevice? {
@@ -182,6 +226,7 @@ final class CameraManager: NSObject {
                 self.session.addInput(old)
             }
             self.currentPosition = newPosition
+            self.applyFrameRate()
             self.updateConnections()
             DispatchQueue.main.async { self.zoomFactor = 1; self.focusPoint = nil }
             self.session.commitConfiguration()
@@ -279,6 +324,9 @@ final class CameraManager: NSObject {
             recorder.finish { url in
                 DispatchQueue.main.async {
                     if let url {
+                        if AppPreferences.autoSaveVideo {
+                            Task { try? await PhotoLibrary.saveVideo(at: url) }
+                        }
                         self.recordedVideo = VideoItem(url: url, isFreshRecording: true)
                     } else {
                         self.message = "Video quá ngắn hoặc ghi bị lỗi."
@@ -318,7 +366,8 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         if wantsRecording, recorder == nil {
             let size = processed.extent.size
             do {
-                recorder = try VideoRecorder(size: size, context: engine.context, includeAudio: hasAudio)
+                recorder = try VideoRecorder(size: size, context: engine.context, includeAudio: hasAudio,
+                                             codec: AppPreferences.videoCodec, fps: AppPreferences.videoFPS)
             } catch {
                 wantsRecording = false
                 DispatchQueue.main.async {
