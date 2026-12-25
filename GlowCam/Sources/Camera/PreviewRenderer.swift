@@ -8,6 +8,8 @@ final class PreviewRenderer: NSObject, MTKViewDelegate {
     private let context: CIContext?
     private let colorSpace = CGColorSpaceCreateDeviceRGB()
     private let latest = LockedBox<CIImage?>(nil)
+    /// true = phủ kín màn hình (9:16), false = vừa khung có viền đen (3:4, 1:1).
+    let fillMode = LockedBox(true)
 
     override init() {
         device = BeautyFilterEngine.shared.device
@@ -29,7 +31,8 @@ final class PreviewRenderer: NSObject, MTKViewDelegate {
         let size = view.drawableSize
         guard size.width > 0, size.height > 0, image.extent.width > 0 else { return }
 
-        let scale = max(size.width / image.extent.width, size.height / image.extent.height)
+        let sx = size.width / image.extent.width, sy = size.height / image.extent.height
+        let scale = fillMode.value ? max(sx, sy) : min(sx, sy)
         let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         let dx = (size.width - scaled.extent.width) / 2 - scaled.extent.minX
         let dy = (size.height - scaled.extent.height) / 2 - scaled.extent.minY

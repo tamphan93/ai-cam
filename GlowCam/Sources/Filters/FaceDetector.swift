@@ -11,6 +11,15 @@ struct FaceGeometry {
     /// Đường viền hàm (từ thái dương bên này, qua cằm, sang bên kia).
     var contour: [CGPoint]
 
+    func translated(dx: CGFloat, dy: CGFloat) -> FaceGeometry {
+        let t = CGAffineTransform(translationX: dx, y: dy)
+        return FaceGeometry(bounds: bounds.applying(t),
+                            leftEye: leftEye?.applying(t),
+                            rightEye: rightEye?.applying(t),
+                            nose: nose?.applying(t),
+                            contour: contour.map { $0.applying(t) })
+    }
+
     func scaled(by s: CGFloat) -> FaceGeometry {
         let t = CGAffineTransform(scaleX: s, y: s)
         return FaceGeometry(bounds: bounds.applying(t),

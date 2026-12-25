@@ -13,6 +13,11 @@ struct CameraView: View {
     @State private var editingImage: ImageItem?
     @State private var viewingPhoto: ImageItem?
     @State private var isImporting = false
+    @AppStorage("glowcam.selfTimer") private var selfTimer: SelfTimer = .off
+    @State private var countdown: Int?
+    @State private var timerTask: Task<Void, Never>?
+    @State private var zoomBase: CGFloat = 1
+    @State private var focusVisible = false
 
     @Environment(\.scenePhase) private var scenePhase
 
@@ -20,9 +25,39 @@ struct CameraView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            MetalPreview(renderer: camera.renderer)
-                .ignoresSafeArea()
-                .onTapGesture { withAnimation(.snappy) { showBeauty = false } }
+            GeometryReader { geo in
+                MetalPreview(renderer: camera.renderer)
+                    .onTapGesture(coordinateSpace: .local) { location in
+                        if showBeauty {
+                            withAnimation(.snappy) { showBeauty = false }
+                        } else {
+                            camera.focus(atViewPoint: location, viewSize: geo.size)
+                        }
+                    }
+                    .gesture(MagnifyGesture()
+                        .onChanged { value in camera.setZoom(zoomBase * value.magnification) }
+                        .onEnded { _ in zoomBase = camera.zoomFactor })
+                    .overlay {
+                        if focusVisible, let p = camera.focusPoint {
+                            RoundedRectangle(cornerRadius: 4)
+                                .stroke(.yellow, lineWidth: 1.5)
+                                .frame(width: 72, height: 72)
+                                .position(p)
+                                .allowsHitTesting(false)
+                                .transition(.scale(scale: 1.4).combined(with: .opacity))
+                        }
+                    }
+            }
+            .ignoresSafeArea()
+
+            if let countdown {
+                Text("\(countdown)")
+                    .font(.system(size: 120, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .shadow(radius: 8)
+                    .contentTransition(.numericText(countsDown: true))
+                    .allowsHitTesting(false)
+            }
 
             if camera.permissionDenied {
                 permissionView
@@ -34,6 +69,15 @@ struct CameraView: View {
                 if showBeauty {
                     BeautyControlsView(settings: $camera.settings)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                if camera.zoomFactor > 1.01 {
+                    Button { camera.setZoom(1); zoomBase = 1 } label: {
+                        Text(String(format: "%.1fx", camera.zoomFactor))
+                            .font(.caption.weight(.bold).monospacedDigit())
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(.black.opacity(0.5), in: Capsule())
+                            .foregroundStyle(.yellow)
+                    }
                 }
                 modePicker
                 bottomBar
@@ -61,6 +105,15 @@ struct CameraView: View {
             flash = true
             withAnimation(.easeOut(duration: 0.25)) { flash = false }
         }
+        .onChange(of: camera.focusPoint) { _, p in
+            guard p != nil else { focusVisible = false; return }
+            withAnimation(.snappy) { focusVisible = true }
+            Task {
+                try? await Task.sleep(for: .seconds(1.2))
+                withAnimation(.easeOut) { focusVisible = false }
+            }
+        }
+        .onChange(of: camera.position) { _, _ in zoomBase = 1 }
         .onChange(of: videoPick) { _, item in loadVideo(item) }
         .onChange(of: photoPick) { _, item in loadPhoto(item) }
         .fullScreenCover(item: $camera.recordedVideo) { item in
@@ -96,6 +149,29 @@ struct CameraView: View {
                 circleIcon("photo.on.rectangle")
             }
             .accessibilityLabel("Sửa ảnh từ thư viện")
+
+            Button { camera.aspect = camera.aspect.next } label: {
+                Text(camera.aspect.rawValue)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(.black.opacity(0.4), in: Circle())
+            }
+            .disabled(camera.isRecording)
+            .accessibilityLabel("Tỉ lệ khung \(camera.aspect.rawValue)")
+
+            Button { selfTimer = selfTimer.next } label: {
+                ZStack(alignment: .bottomTrailing) {
+                    circleIcon(selfTimer.icon)
+                    if selfTimer != .off {
+                        Text(selfTimer.label).font(.system(size: 9, weight: .bold))
+                            .padding(.horizontal, 3)
+                            .background(Color.accentColor, in: Capsule())
+                            .foregroundStyle(.white)
+                    }
+                }
+            }
+            .accessibilityLabel("Hẹn giờ: \(selfTimer.label)")
 
             Spacer()
 
@@ -139,7 +215,7 @@ struct CameraView: View {
                 .foregroundStyle(mode == m ? Color.accentColor : .white)
             }
         }
-        .disabled(camera.isRecording)
+        .disabled(camera.isRecording || countdown != nil)
     }
 
     // MARK: - Thanh dưới
@@ -183,15 +259,12 @@ struct CameraView: View {
     }
 
     private var shutterButton: some View {
-        Button {
-            switch mode {
-            case .photo: camera.capturePhoto()
-            case .video: camera.toggleRecording()
-            }
-        } label: {
+        Button { shutterTapped() } label: {
             ZStack {
                 Circle().stroke(.white, lineWidth: 5).frame(width: 78, height: 78)
-                if mode == .photo {
+                if countdown != nil {
+                    Image(systemName: "xmark").font(.title.bold()).foregroundStyle(.white)
+                } else if mode == .photo {
                     Circle().fill(.white).frame(width: 64, height: 64)
                 } else if camera.isRecording {
                     RoundedRectangle(cornerRadius: 6).fill(.red).frame(width: 30, height: 30)
@@ -202,6 +275,39 @@ struct CameraView: View {
             .animation(.snappy, value: camera.isRecording)
         }
         .accessibilityLabel(mode == .photo ? "Chụp ảnh" : (camera.isRecording ? "Dừng quay" : "Quay video"))
+    }
+
+    /// Nút chụp: hẹn giờ (bấm lần nữa để huỷ), chụp ảnh, bắt đầu/dừng quay.
+    private func shutterTapped() {
+        if let task = timerTask {
+            task.cancel()
+            timerTask = nil
+            countdown = nil
+            return
+        }
+        if mode == .video, camera.isRecording {
+            camera.stopRecording()
+            return
+        }
+        guard selfTimer != .off else { performCapture(); return }
+        timerTask = Task {
+            for n in stride(from: selfTimer.rawValue, to: 0, by: -1) {
+                withAnimation { countdown = n }
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { return }
+            }
+            countdown = nil
+            timerTask = nil
+            performCapture()
+        }
+    }
+
+    private func performCapture() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        switch mode {
+        case .photo: camera.capturePhoto()
+        case .video: camera.startRecording()
+        }
     }
 
     private func circleIcon(_ name: String) -> some View {

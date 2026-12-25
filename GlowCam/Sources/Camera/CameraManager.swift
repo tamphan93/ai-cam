@@ -32,6 +32,20 @@ final class CameraManager: NSObject {
         }
     }
 
+    /// Tỉ lệ khung (cắt cả preview, ảnh chụp và video).
+    var aspect: AspectRatio {
+        get { access(keyPath: \.aspect); return aspectBox.value }
+        set {
+            guard !isRecording else { return }
+            withMutation(keyPath: \.aspect) { aspectBox.value = newValue }
+            renderer.fillMode.value = (newValue == .full)
+            UserDefaults.standard.set(newValue.rawValue, forKey: "glowcam.aspect")
+        }
+    }
+
+    var zoomFactor: CGFloat = 1
+    var focusPoint: CGPoint?          // vị trí chạm (toạ độ view) để vẽ khung lấy nét
+
     /// Giữ nút "so sánh" để xem ảnh gốc.
     var showOriginal: Bool {
         get { access(keyPath: \.showOriginal); return originalBox.value }
@@ -42,6 +56,9 @@ final class CameraManager: NSObject {
     let renderer = PreviewRenderer()
     private let settingsBox = LockedBox(BeautySettings.load())
     private let originalBox = LockedBox(false)
+    private let aspectBox = LockedBox(AspectRatio(rawValue: UserDefaults.standard.string(forKey: "glowcam.aspect") ?? "") ?? .full)
+    /// Kích thước khung gốc (sau xoay) – dùng quy đổi điểm chạm.
+    private let frameExtentBox = LockedBox(CGRect(x: 0, y: 0, width: 1080, height: 1920))
     private let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "glowcam.session")
     private let dataQueue = DispatchQueue(label: "glowcam.data", qos: .userInitiated)
@@ -58,6 +75,13 @@ final class CameraManager: NSObject {
     @ObservationIgnored private var wantsRecording = false
     @ObservationIgnored private var recorder: VideoRecorder?
     @ObservationIgnored private var timer: Timer?
+
+    override init() {
+        super.init()
+        renderer.fillMode.value = (aspectBox.value == .full)
+        NotificationCenter.default.addObserver(self, selector: #selector(subjectAreaChanged),
+                                               name: AVCaptureDevice.subjectAreaDidChangeNotification, object: nil)
+    }
 
     // MARK: - Vòng đời
 
@@ -159,7 +183,59 @@ final class CameraManager: NSObject {
             }
             self.currentPosition = newPosition
             self.updateConnections()
+            DispatchQueue.main.async { self.zoomFactor = 1; self.focusPoint = nil }
             self.session.commitConfiguration()
+        }
+    }
+
+    // MARK: - Lấy nét / phơi sáng / zoom
+
+    /// Chạm vào preview: lấy nét + đo sáng tại điểm đó.
+    func focus(atViewPoint point: CGPoint, viewSize: CGSize) {
+        let fullExtent = frameExtentBox.value
+        let crop = aspectBox.value.cropRect(for: fullExtent)
+        guard let local = PreviewGeometry.normalizedPoint(point, imageSize: crop.size, viewSize: viewSize,
+                                                          fill: aspectBox.value == .full) else { return }
+        let inFull = PreviewGeometry.toFullFrame(local, crop: crop, full: fullExtent)
+        let devicePoint = PreviewGeometry.devicePoint(fromPortrait: inFull, mirrored: position == .front)
+        focusPoint = point
+        sessionQueue.async {
+            self.configureFocus(at: devicePoint, mode: .autoFocus, exposure: .autoExpose, monitorChanges: true)
+        }
+    }
+
+    @objc private func subjectAreaChanged() {
+        DispatchQueue.main.async { self.focusPoint = nil }
+        sessionQueue.async {
+            self.configureFocus(at: CGPoint(x: 0.5, y: 0.5), mode: .continuousAutoFocus,
+                                exposure: .continuousAutoExposure, monitorChanges: false)
+        }
+    }
+
+    private func configureFocus(at p: CGPoint, mode: AVCaptureDevice.FocusMode,
+                                exposure: AVCaptureDevice.ExposureMode, monitorChanges: Bool) {
+        guard let device = videoInput?.device, (try? device.lockForConfiguration()) != nil else { return }
+        if device.isFocusPointOfInterestSupported, device.isFocusModeSupported(mode) {
+            device.focusPointOfInterest = p
+            device.focusMode = mode
+        }
+        if device.isExposurePointOfInterestSupported, device.isExposureModeSupported(exposure) {
+            device.exposurePointOfInterest = p
+            device.exposureMode = exposure
+        }
+        device.isSubjectAreaChangeMonitoringEnabled = monitorChanges
+        device.unlockForConfiguration()
+    }
+
+    /// Zoom 1x...5x (giới hạn theo thiết bị).
+    func setZoom(_ factor: CGFloat) {
+        sessionQueue.async {
+            guard let device = self.videoInput?.device, (try? device.lockForConfiguration()) != nil else { return }
+            let maxZoom = min(device.activeFormat.videoMaxZoomFactor, 5)
+            let z = min(max(factor, 1), maxZoom)
+            device.videoZoomFactor = z
+            device.unlockForConfiguration()
+            DispatchQueue.main.async { self.zoomFactor = z }
         }
     }
 
@@ -224,19 +300,23 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         }
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-        let source = CIImage(cvPixelBuffer: pixelBuffer)
+        let full = CIImage(cvPixelBuffer: pixelBuffer)
+        frameExtentBox.value = full.extent
+        let crop = aspectBox.value.cropRect(for: full.extent)
+        let source = full.cropped(to: crop)
+            .transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
 
         let processed: CIImage
         if originalBox.value {
             processed = source
         } else {
-            let faces = faceTracker.faces(for: pixelBuffer)
+            let faces = faceTracker.faces(for: pixelBuffer).map { $0.translated(dx: -crop.minX, dy: -crop.minY) }
             processed = engine.apply(to: source, settings: settingsBox.value, faces: faces)
         }
         renderer.update(processed)
 
         if wantsRecording, recorder == nil {
-            let size = CGSize(width: CVPixelBufferGetWidth(pixelBuffer), height: CVPixelBufferGetHeight(pixelBuffer))
+            let size = processed.extent.size
             do {
                 recorder = try VideoRecorder(size: size, context: engine.context, includeAudio: hasAudio)
             } catch {
@@ -260,7 +340,9 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
             DispatchQueue.main.async { self.message = "Chụp ảnh thất bại." }
             return
         }
-        let image = raw.transformed(by: CGAffineTransform(translationX: -raw.extent.minX, y: -raw.extent.minY))
+        let crop = aspectBox.value.cropRect(for: raw.extent)
+        let image = raw.cropped(to: crop)
+            .transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
         let settings = settingsBox.value
         let original = originalBox.value
         let engine = self.engine

@@ -18,7 +18,7 @@ jobs:
       run:
         working-directory: GlowCam
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Xcode version
         run: xcodebuild -version
@@ -50,11 +50,28 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             | tee build.log | grep -E "error:|warning: .*GlowCam|Test Case|\*\* (BUILD|TEST)" || true
+          # Đưa lỗi biên dịch / test thành annotation (đọc được qua Checks API)
+          grep -E "^/.*:[0-9]+:[0-9]+: error: " build.log | sort -u | head -40 | while IFS= read -r line; do
+            file=$(echo "$line" | cut -d: -f1 | sed "s|^$GITHUB_WORKSPACE/||")
+            ln=$(echo "$line" | cut -d: -f2)
+            msg=$(echo "$line" | cut -d: -f5- | sed 's/^ error: //')
+            echo "::error file=$file,line=$ln::$msg"
+          done || true
+          grep -E "error: |XCTAssert.*failed" build.log | grep -vE "^/.*:[0-9]+:[0-9]+: error: " | sort -u | head -20 | while IFS= read -r line; do
+            echo "::error::$line"
+          done || true
+          # Cảnh báo trong code app (tối đa 30)
+          grep -E "^/.*/GlowCam/(Sources|Tests)/.*:[0-9]+:[0-9]+: warning: " build.log | sort -u | head -30 | while IFS= read -r line; do
+            file=$(echo "$line" | cut -d: -f1 | sed "s|^$GITHUB_WORKSPACE/||")
+            ln=$(echo "$line" | cut -d: -f2)
+            msg=$(echo "$line" | cut -d: -f5- | sed 's/^ warning: //')
+            echo "::warning file=$file,line=$ln::$msg"
+          done || true
           grep -q "\*\* TEST SUCCEEDED \*\*" build.log
 
       - name: Upload log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: xcodebuild-log
           path: GlowCam/build.log
