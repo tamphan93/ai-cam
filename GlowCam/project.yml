@@ -36,3 +36,18 @@ targets:
         # Biên dịch file .metal thành Core Image kernel (gọn mặt / mắt to)
         MTL_COMPILER_FLAGS: "-fcikernel"
         MTLLINKER_FLAGS: "-cikernel"
+    scheme:
+      testTargets:
+        - GlowCamTests
+
+  GlowCamTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+    dependencies:
+      - target: GlowCam
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.GlowCamTests

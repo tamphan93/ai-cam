@@ -24,8 +24,7 @@ enum FrameExtractor {
         generator.requestedTimeToleranceBefore = CMTime(seconds: 0.5, preferredTimescale: 600)
         generator.requestedTimeToleranceAfter = CMTime(seconds: 0.5, preferredTimescale: 600)
         var images: [UIImage] = []
-        for i in 0..<count {
-            let t = duration * (Double(i) + 0.5) / Double(count)
+        for t in FrameRanking.evenlySpacedTimes(duration: duration, count: count) {
             if let result = try? await generator.image(at: CMTime(seconds: t, preferredTimescale: 600)) {
                 images.append(UIImage(cgImage: result.image))
             }
@@ -42,13 +41,13 @@ enum FrameExtractor {
     }
 
     /// Lấy mẫu video, chấm điểm từng khung: chất lượng khuôn mặt (Vision: mắt mở, nét, góc mặt)
-    /// + độ nét tổng thể. Trả về các khung tốt nhất, cách nhau tối thiểu `minGap` giây.
+    /// + độ nét tổng thể. Trả về các khung tốt nhất (xem FrameRanking).
     static func suggestBestFrames(url: URL, maxResults: Int = 6,
                                   progress: @escaping (Double) -> Void) async -> [Suggestion] {
         let asset = AVURLAsset(url: url)
         guard let duration = try? await asset.load(.duration).seconds, duration > 0 else { return [] }
 
-        let sampleCount = max(8, min(48, Int(duration * 4)))
+        let sampleCount = FrameRanking.sampleCount(duration: duration)
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 720, height: 720)
@@ -56,40 +55,26 @@ enum FrameExtractor {
         generator.requestedTimeToleranceAfter = CMTime(seconds: 0.05, preferredTimescale: 600)
         let context = CIContext(options: [.cacheIntermediates: false])
 
-        var raw: [(time: Double, face: Double?, sharp: Double, image: CGImage)] = []
-        for i in 0..<sampleCount {
+        var samples: [FrameRanking.Sample] = []
+        var images: [CGImage] = []
+        let times = FrameRanking.evenlySpacedTimes(duration: duration, count: sampleCount)
+        for (i, t) in times.enumerated() {
             if Task.isCancelled { return [] }
-            let t = duration * (Double(i) + 0.5) / Double(sampleCount)
             guard let result = try? await generator.image(at: CMTime(seconds: t, preferredTimescale: 600))
             else { continue }
             let cg = result.image
-            raw.append((result.actualTime.seconds, faceQuality(cg), sharpness(cg, context: context), cg))
-            progress(Double(i + 1) / Double(sampleCount))
+            samples.append(.init(time: result.actualTime.seconds,
+                                 faceQuality: faceQuality(cg),
+                                 sharpness: sharpness(cg, context: context)))
+            images.append(cg)
+            progress(Double(i + 1) / Double(times.count))
         }
-        guard !raw.isEmpty else { return [] }
 
-        let maxSharp = max(raw.map(\.sharp).max() ?? 1, 0.0001)
-        let anyFace = raw.contains { $0.face != nil }
-        let scored = raw.map { r -> (Double, Double, CGImage, Bool) in
-            let sharpN = r.sharp / maxSharp
-            let score: Double
-            if anyFace {
-                // Khung không có mặt bị trừ điểm nếu video có người.
-                score = r.face.map { 0.7 * $0 + 0.3 * sharpN } ?? 0.25 * sharpN
-            } else {
-                score = sharpN
-            }
-            return (r.time, score, r.image, r.face != nil)
-        }.sorted { $0.1 > $1.1 }
-
-        let minGap = max(0.4, duration / Double(maxResults * 3))
-        var picked: [Suggestion] = []
-        for s in scored where picked.count < maxResults {
-            if picked.allSatisfy({ abs($0.time - s.0) >= minGap }) {
-                picked.append(Suggestion(time: s.0, score: s.1, thumbnail: UIImage(cgImage: s.2), hasFace: s.3))
-            }
+        let ranked = FrameRanking.select(samples, maxResults: maxResults,
+                                         minGap: FrameRanking.minGap(duration: duration, maxResults: maxResults))
+        return ranked.map {
+            Suggestion(time: $0.time, score: $0.score, thumbnail: UIImage(cgImage: images[$0.index]), hasFace: $0.hasFace)
         }
-        return picked
     }
 
     /// Điểm chất lượng khuôn mặt tốt nhất trong khung (nil nếu không có mặt).

@@ -51,7 +51,11 @@ struct CameraView: View {
         }
         .task { camera.start() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { camera.start() } else if phase == .background { camera.stop() }
+            if phase == .active, !isCoverPresented { camera.start() } else if phase == .background { camera.stop() }
+        }
+        // Tạm dừng camera khi đang ở màn chọn ảnh từ video / sửa ảnh (tiết kiệm pin, tránh nóng máy).
+        .onChange(of: isCoverPresented) { _, presented in
+            presented ? camera.stop() : camera.start()
         }
         .onChange(of: camera.flashTrigger) { _, _ in
             flash = true
@@ -78,6 +82,10 @@ struct CameraView: View {
             Text(camera.message ?? "")
         }
         .statusBarHidden()
+    }
+
+    private var isCoverPresented: Bool {
+        camera.recordedVideo != nil || importedVideo != nil || editingImage != nil
     }
 
     // MARK: - Thanh trên
