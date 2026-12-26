@@ -93,7 +93,7 @@ final class FaceTracker {
                 let found = FaceDetector.detect(pixelBuffer: pixelBuffer)
                 guard let self else { return }
                 self.lock.lock()
-                self.latest = found
+                self.latest = FaceSmoother.smooth(previous: self.latest, current: found, alpha: 0.6)
                 self.busy = false
                 self.lock.unlock()
             }
@@ -103,5 +103,51 @@ final class FaceTracker {
 
     func reset() {
         lock.lock(); latest = []; lock.unlock()
+    }
+}
+
+/// Làm mượt điểm mốc khuôn mặt giữa các lần dò (giảm rung hiệu ứng gọn mặt / mắt to / son).
+enum FaceSmoother {
+    /// `alpha` = trọng số của kết quả mới (1 = không làm mượt).
+    static func smooth(previous: [FaceGeometry], current: [FaceGeometry], alpha: CGFloat = 0.5) -> [FaceGeometry] {
+        guard !previous.isEmpty else { return current }
+        return current.map { face in
+            let c = CGPoint(x: face.bounds.midX, y: face.bounds.midY)
+            guard let prev = previous.min(by: { distance($0.bounds, c) < distance($1.bounds, c) }),
+                  distance(prev.bounds, c) < face.bounds.width * 0.5 else { return face }
+            return blend(prev, face, alpha)
+        }
+    }
+
+    private static func distance(_ r: CGRect, _ p: CGPoint) -> CGFloat {
+        hypot(r.midX - p.x, r.midY - p.y)
+    }
+
+    static func lerp(_ a: CGPoint, _ b: CGPoint, _ t: CGFloat) -> CGPoint {
+        CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+    }
+
+    private static func blend(_ a: CGPoint?, _ b: CGPoint?, _ t: CGFloat) -> CGPoint? {
+        guard let b else { return nil }
+        guard let a else { return b }
+        return lerp(a, b, t)
+    }
+
+    private static func blend(_ a: [CGPoint], _ b: [CGPoint], _ t: CGFloat) -> [CGPoint] {
+        guard a.count == b.count else { return b }
+        return zip(a, b).map { lerp($0, $1, t) }
+    }
+
+    static func blend(_ a: FaceGeometry, _ b: FaceGeometry, _ t: CGFloat) -> FaceGeometry {
+        let origin = lerp(a.bounds.origin, b.bounds.origin, t)
+        let size = CGSize(width: a.bounds.width + (b.bounds.width - a.bounds.width) * t,
+                          height: a.bounds.height + (b.bounds.height - a.bounds.height) * t)
+        return FaceGeometry(bounds: CGRect(origin: origin, size: size),
+                            leftEye: blend(a.leftEye, b.leftEye, t),
+                            rightEye: blend(a.rightEye, b.rightEye, t),
+                            nose: blend(a.nose, b.nose, t),
+                            contour: blend(a.contour, b.contour, t),
+                            outerLips: blend(a.outerLips, b.outerLips, t),
+                            innerLips: blend(a.innerLips, b.innerLips, t))
     }
 }

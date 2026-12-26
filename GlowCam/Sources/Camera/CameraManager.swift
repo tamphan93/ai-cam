@@ -73,6 +73,7 @@ final class CameraManager: NSObject {
     private let engine = BeautyFilterEngine.shared
     private let faceTracker = FaceTracker()
     // Chỉ truy cập trên dataQueue:
+    @ObservationIgnored private var thermalWarned = false
     @ObservationIgnored private var wantsRecording = false
     @ObservationIgnored private var recorder: VideoRecorder?
     @ObservationIgnored private var timer: Timer?
@@ -398,7 +399,14 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
             processed = source
         } else {
             let faces = faceTracker.faces(for: pixelBuffer).map { $0.translated(dx: -crop.minX, dy: -crop.minY) }
-            processed = engine.apply(to: source, settings: settingsBox.value, faces: faces)
+            let thermal = ProcessInfo.processInfo.thermalState
+            processed = engine.apply(to: source, settings: settingsBox.value.throttled(for: thermal), faces: faces)
+            if thermal.rawValue >= ProcessInfo.ThermalState.serious.rawValue, !thermalWarned {
+                thermalWarned = true
+                DispatchQueue.main.async { self.message = "Máy đang nóng – tạm giảm bớt hiệu ứng để camera mượt hơn." }
+            } else if thermal == .nominal {
+                thermalWarned = false
+            }
         }
         renderer.update(processed)
 

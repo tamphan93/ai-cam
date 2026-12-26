@@ -149,3 +149,22 @@ enum LipColor: String, CaseIterable, Identifiable, Codable {
         }
     }
 }
+
+extension BeautySettings {
+    /// Giảm hiệu ứng nặng khi máy nóng: tắt biến dạng mặt + trang điểm, giảm mịn da.
+    func throttled(for state: ProcessInfo.ThermalState) -> BeautySettings {
+        switch state {
+        case .serious:
+            var s = self
+            s.slim = 0; s.bigEyes = 0
+            return s
+        case .critical:
+            var s = self
+            s.slim = 0; s.bigEyes = 0; s.lipstick = 0; s.blush = 0; s.sharpen = 0
+            s.smoothing = min(s.smoothing, 0.3)
+            return s
+        default:
+            return self
+        }
+    }
+}
