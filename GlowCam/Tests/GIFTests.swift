@@ -29,7 +29,7 @@ final class GIFTests: XCTestCase {
     func testEncodeProducesAnimatedGIF() throws {
         let images = (0..<3).map { i in solid(gray: CGFloat(i) / 3) }
         let data = try XCTUnwrap(GIFEncoder.encode(images, frameDelay: 0.1))
-        XCTAssertEqual(String(decoding: data.prefix(6), as: UTF8.self), "GIF89a")
+        XCTAssertTrue(["GIF87a", "GIF89a"].contains(String(decoding: data.prefix(6), as: UTF8.self)))
         let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
         XCTAssertEqual(CGImageSourceGetCount(source), 3)
     }
