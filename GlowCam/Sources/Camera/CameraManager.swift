@@ -323,11 +323,16 @@ final class CameraManager: NSObject {
             self.recorder = nil
             recorder.finish { url in
                 DispatchQueue.main.async {
-                    if let url {
+                    if let tempURL = url {
+                        // Giữ bản quay trong thư viện app (file tạm có thể bị dọn)
+                        let saved = MainActor.assumeIsolated {
+                            (try? CaptureStore.shared.addVideo(from: tempURL))?.url
+                        } ?? tempURL
+                        if saved != tempURL { try? FileManager.default.removeItem(at: tempURL) }
                         if AppPreferences.autoSaveVideo {
-                            Task { try? await PhotoLibrary.saveVideo(at: url) }
+                            Task { try? await PhotoLibrary.saveVideo(at: saved) }
                         }
-                        self.recordedVideo = VideoItem(url: url, isFreshRecording: true)
+                        self.recordedVideo = VideoItem(url: saved, isFreshRecording: true)
                     } else {
                         self.message = "Video quá ngắn hoặc ghi bị lỗi."
                     }
@@ -402,6 +407,9 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
                 : engine.render(image, settings: settings)
             guard let result else { return }
             DispatchQueue.main.async { self.lastPhoto = result }
+            if let jpeg = result.jpegData(compressionQuality: 0.92) {
+                Task { @MainActor in try? CaptureStore.shared.addPhoto(data: jpeg) }
+            }
             Task {
                 do { try await PhotoLibrary.save(image: result) } catch {
                     await MainActor.run { self.message = error.localizedDescription }

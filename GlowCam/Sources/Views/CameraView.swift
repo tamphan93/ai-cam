@@ -1,6 +1,7 @@
 import PhotosUI
 import SwiftUI
 
+@MainActor
 struct CameraView: View {
     @State private var camera = CameraManager()
     @State private var mode: CaptureMode = .photo
@@ -11,7 +12,9 @@ struct CameraView: View {
     @State private var photoPick: PhotosPickerItem?
     @State private var importedVideo: VideoItem?
     @State private var editingImage: ImageItem?
-    @State private var viewingPhoto: ImageItem?
+    @State private var showGallery = false
+    @State private var store = CaptureStore.shared
+    @State private var latestThumb: UIImage?
     @State private var isImporting = false
     @AppStorage("glowcam.selfTimer") private var selfTimer: SelfTimer = .off
     @State private var countdown: Int?
@@ -129,8 +132,15 @@ struct CameraView: View {
         .sheet(isPresented: $showSettings, onDismiss: { camera.applyPreferences() }) {
             SettingsView()
         }
-        .sheet(item: $viewingPhoto) { item in
-            PhotoViewer(image: item.image)
+        .fullScreenCover(isPresented: $showGallery) {
+            GalleryView()
+        }
+        .task(id: store.items.first?.id) {
+            if let first = store.items.first {
+                latestThumb = await ThumbnailCache.shared.thumbnail(for: first, maxPixel: 120)
+            } else {
+                latestThumb = nil
+            }
         }
         .alert("Thông báo", isPresented: Binding(get: { camera.message != nil },
                                                set: { if !$0 { camera.message = nil } })) {
@@ -232,14 +242,20 @@ struct CameraView: View {
         HStack {
             // Trái: ảnh vừa chụp + chọn ảnh từ video trong thư viện
             HStack(spacing: 14) {
-                if let photo = camera.lastPhoto {
-                    Button { viewingPhoto = ImageItem(image: photo) } label: {
-                        Image(uiImage: photo).resizable().scaledToFill()
-                            .frame(width: 44, height: 44)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white, lineWidth: 1.5))
+                Button { showGallery = true } label: {
+                    Group {
+                        if let thumb = camera.lastPhoto ?? latestThumb {
+                            Image(uiImage: thumb).resizable().scaledToFill()
+                        } else {
+                            Image(systemName: "photo.stack").font(.system(size: 20)).foregroundStyle(.white)
+                        }
                     }
+                    .frame(width: 44, height: 44)
+                    .background(.black.opacity(0.4))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white, lineWidth: 1.5))
                 }
+                .accessibilityLabel("Thư viện GlowCam")
                 PhotosPicker(selection: $videoPick, matching: .videos) {
                     VStack(spacing: 3) {
                         Image(systemName: "film.stack").font(.system(size: 22))
@@ -365,28 +381,6 @@ struct CameraView: View {
                let image = UIImage(data: data) {
                 editingImage = ImageItem(image: image)
             }
-        }
-    }
-}
-
-/// Xem nhanh ảnh vừa chụp.
-struct PhotoViewer: View {
-    let image: UIImage
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            Image(uiImage: image).resizable().scaledToFit()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.black)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) { Button("Đóng") { dismiss() } }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        ShareLink(item: Image(uiImage: image), preview: SharePreview("Ảnh GlowCam", image: Image(uiImage: image)))
-                    }
-                }
-                .navigationTitle("Đã lưu vào Ảnh")
-                .navigationBarTitleDisplayMode(.inline)
         }
     }
 }
