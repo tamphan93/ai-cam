@@ -231,7 +231,7 @@ struct CameraView: View {
 
             if camera.isRecording {
                 HStack(spacing: 6) {
-                    Circle().fill(.red).frame(width: 8, height: 8)
+                    Circle().fill(camera.isPaused ? .yellow : .red).frame(width: 8, height: 8)
                     Text(TimeFormat.short(camera.recordingDuration))
                         .font(.subheadline.monospacedDigit().weight(.semibold))
                 }
@@ -304,14 +304,27 @@ struct CameraView: View {
 
             shutterButton
 
-            Button {
-                withAnimation(.snappy) { showBeauty.toggle() }
-            } label: {
-                VStack(spacing: 3) {
-                    Image(systemName: "sparkles").font(.system(size: 24))
-                    Text("Làm đẹp").font(.caption2)
+            Group {
+                if camera.isRecording {
+                    Button { camera.togglePause() } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: camera.isPaused ? "record.circle" : "pause.circle.fill")
+                                .font(.system(size: 28))
+                            Text(camera.isPaused ? "Tiếp tục" : "Tạm dừng").font(.caption2)
+                        }
+                        .foregroundStyle(camera.isPaused ? .red : .white)
+                    }
+                } else {
+                    Button {
+                        withAnimation(.snappy) { showBeauty.toggle() }
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: "sparkles").font(.system(size: 24))
+                            Text("Làm đẹp").font(.caption2)
+                        }
+                        .foregroundStyle(showBeauty ? Color.accentColor : .white)
+                    }
                 }
-                .foregroundStyle(showBeauty ? Color.accentColor : .white)
             }
             .frame(maxWidth: .infinity)
         }

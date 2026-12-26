@@ -18,6 +18,7 @@ final class CameraManager: NSObject {
     var position: AVCaptureDevice.Position = .front
     var isRecording = false
     var recordingDuration: TimeInterval = 0
+    var isPaused = false
     var lastPhoto: UIImage?
     var recordedVideo: VideoItem?
     var flashTrigger = 0
@@ -338,17 +339,29 @@ final class CameraManager: NSObject {
     func startRecording() {
         guard !isRecording else { return }
         isRecording = true
+        isPaused = false
         recordingDuration = 0
-        let start = Date()
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            self?.recordingDuration = Date().timeIntervalSince(start)
+            guard let self, !self.isPaused else { return }
+            self.recordingDuration += 0.1
         }
         dataQueue.async { self.wantsRecording = true }
+    }
+
+    /// Tạm dừng / tiếp tục quay (video ghép liền, không có đoạn trống).
+    func togglePause() {
+        guard isRecording else { return }
+        isPaused.toggle()
+        let paused = isPaused
+        dataQueue.async {
+            if paused { self.recorder?.pause() } else { self.recorder?.resume() }
+        }
     }
 
     func stopRecording() {
         guard isRecording else { return }
         isRecording = false
+        isPaused = false
         setTorch(false)
         timer?.invalidate()
         timer = nil

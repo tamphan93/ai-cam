@@ -79,6 +79,26 @@ final class PipelineIntegrationTests: XCTestCase {
         XCTAssertEqual(CGImageSourceGetCount(source), 3)
     }
 
+    func testPausedRecordingHasNoGap() async throws {
+        let recorder = try VideoRecorder(size: size, context: CIContext(), includeAudio: false, fps: Int(fps))
+        let frame = CIImage(color: .gray).cropped(to: CGRect(origin: .zero, size: size))
+        func append(_ i: Int) async throws {
+            var waited = 0
+            while !recorder.isReadyForVideo && waited < 200 { try await Task.sleep(for: .milliseconds(5)); waited += 1 }
+            recorder.appendVideo(frame, at: CMTime(value: CMTimeValue(i), timescale: fps))
+        }
+        for i in 0..<15 { try await append(i) }
+        recorder.pause()
+        for i in 15..<45 { try await append(i) }       // bị bỏ khi đang dừng
+        recorder.resume()
+        for i in 60..<75 { try await append(i) }
+        let url: URL? = await withCheckedContinuation { cont in recorder.finish { cont.resume(returning: $0) } }
+        let file = try XCTUnwrap(url)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let duration = try await AVURLAsset(url: file).load(.duration).seconds
+        XCTAssertEqual(duration, 30.0 / Double(fps), accuracy: 0.1)    // 30 khung, không có khoảng trống
+    }
+
     func testFinishWithoutFramesReturnsNil() async throws {
         let recorder = try VideoRecorder(size: size, context: CIContext(), includeAudio: false)
         let url: URL? = await withCheckedContinuation { cont in recorder.finish { cont.resume(returning: $0) } }

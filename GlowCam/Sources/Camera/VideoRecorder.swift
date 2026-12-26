@@ -13,12 +13,14 @@ final class VideoRecorder {
     private let size: CGSize
     private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
     private var sessionStarted = false
+    private var timeline: PauseTimeline
     private var finishing = false
 
     init(size: CGSize, context: CIContext, includeAudio: Bool,
          codec: AVVideoCodecType = .h264, fps: Int = 30) throws {
         self.size = size
         self.context = context
+        timeline = PauseTimeline(fps: fps)
         url = FileManager.default.temporaryDirectory
             .appendingPathComponent("GlowCam-\(UUID().uuidString).mov")
         writer = try AVAssetWriter(outputURL: url, fileType: .mov)
@@ -68,8 +70,12 @@ final class VideoRecorder {
     /// Encoder sẵn sàng nhận khung (dùng trong test để không rơi khung).
     var isReadyForVideo: Bool { videoInput.isReadyForMoreMediaData }
 
-    func appendVideo(_ image: CIImage, at time: CMTime) {
-        guard !finishing else { return }
+    var isPaused: Bool { timeline.isPaused }
+    func pause() { timeline.pause() }
+    func resume() { timeline.resume() }
+
+    func appendVideo(_ image: CIImage, at sourceTime: CMTime) {
+        guard !finishing, let time = timeline.videoTime(sourceTime) else { return }
         if !sessionStarted {
             writer.startSession(atSourceTime: time)
             sessionStarted = true
@@ -83,8 +89,19 @@ final class VideoRecorder {
     }
 
     func appendAudio(_ sample: CMSampleBuffer) {
-        guard sessionStarted, !finishing, let audioInput, audioInput.isReadyForMoreMediaData else { return }
-        audioInput.append(sample)
+        guard sessionStarted, !finishing, let audioInput, audioInput.isReadyForMoreMediaData,
+              let time = timeline.audioTime(CMSampleBufferGetPresentationTimeStamp(sample)) else { return }
+        if time == CMSampleBufferGetPresentationTimeStamp(sample) {
+            audioInput.append(sample)
+            return
+        }
+        // Dời mốc thời gian mẫu âm thanh theo phần đã tạm dừng
+        var timing = CMSampleTimingInfo(duration: CMSampleBufferGetDuration(sample),
+                                        presentationTimeStamp: time, decodeTimeStamp: .invalid)
+        var shifted: CMSampleBuffer?
+        CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: sample, sampleTimingEntryCount: 1,
+                                              sampleTimingArray: &timing, sampleBufferOut: &shifted)
+        if let shifted { audioInput.append(shifted) }
     }
 
     func finish(_ completion: @escaping (URL?) -> Void) {
