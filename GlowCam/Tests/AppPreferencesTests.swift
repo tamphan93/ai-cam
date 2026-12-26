@@ -16,3 +16,22 @@ final class AppPreferencesTests: XCTestCase {
         XCTAssertTrue([30, 60].contains(AppPreferences.videoFPS))
     }
 }
+
+final class RecordingLimitTests: XCTestCase {
+    func testProgress() {
+        XCTAssertNil(RecordingLimit.progress(elapsed: 5, limit: 0))
+        XCTAssertEqual(RecordingLimit.progress(elapsed: 7.5, limit: 15)!, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(RecordingLimit.progress(elapsed: 99, limit: 15), 1)
+    }
+
+    func testShouldStop() {
+        XCTAssertFalse(RecordingLimit.shouldStop(elapsed: 1000, limit: 0))
+        XCTAssertFalse(RecordingLimit.shouldStop(elapsed: 14.9, limit: 15))
+        XCTAssertTrue(RecordingLimit.shouldStop(elapsed: 15, limit: 15))
+    }
+
+    func testLabels() {
+        XCTAssertEqual(RecordingLimit.label(0), "Không giới hạn")
+        XCTAssertEqual(RecordingLimit.label(30), "30 giây")
+    }
+}

@@ -234,7 +234,9 @@ struct CameraView: View {
             if camera.isRecording {
                 HStack(spacing: 6) {
                     Circle().fill(camera.isPaused ? .yellow : .red).frame(width: 8, height: 8)
-                    Text(TimeFormat.short(camera.recordingDuration))
+                    Text(camera.recordingLimit > 0
+                         ? "\(TimeFormat.short(camera.recordingDuration)) / \(TimeFormat.short(Double(camera.recordingLimit)))"
+                         : TimeFormat.short(camera.recordingDuration))
                         .font(.subheadline.monospacedDigit().weight(.semibold))
                 }
                 .padding(.horizontal, 12).padding(.vertical, 6)
@@ -345,6 +347,17 @@ struct CameraView: View {
                 } else {
                     Circle().fill(.red).frame(width: 64, height: 64)
                 }
+        }
+        .overlay {
+            if camera.isRecording,
+               let progress = RecordingLimit.progress(elapsed: camera.recordingDuration, limit: camera.recordingLimit) {
+                Circle()
+                    .trim(from: 0, to: progress)
+                    .stroke(Color.red, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: 78, height: 78)
+                    .animation(.linear(duration: 0.1), value: progress)
+            }
         }
         .scaleEffect(pressing ? 0.92 : 1)
         .animation(.snappy, value: camera.isRecording)

@@ -20,6 +20,7 @@ final class CameraManager: NSObject {
     var recordingDuration: TimeInterval = 0
     var isPaused = false
     var isBursting = false
+    var recordingLimit = 0
     var burstCount = 0
     var lastPhoto: UIImage?
     var recordedVideo: VideoItem?
@@ -370,9 +371,13 @@ final class CameraManager: NSObject {
         isRecording = true
         isPaused = false
         recordingDuration = 0
+        recordingLimit = AppPreferences.maxRecordSeconds
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             guard let self, !self.isPaused else { return }
             self.recordingDuration += 0.1
+            if RecordingLimit.shouldStop(elapsed: self.recordingDuration, limit: self.recordingLimit) {
+                self.stopRecording()
+            }
         }
         dataQueue.async { self.wantsRecording = true }
     }

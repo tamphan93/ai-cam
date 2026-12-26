@@ -14,6 +14,7 @@ kèm tính năng **tự chọn ảnh từ video đã quay**.
   - **Gọn mặt** và **Mắt to**: biến dạng cục bộ theo điểm mốc khuôn mặt (Vision landmarks + Metal warp kernel)
   - **Son môi** (5 màu, mặt nạ theo viền môi), **Má hồng**, **Làm nét**
   - **Xoá phông**: làm mờ nền bằng Vision person segmentation
+  - **Sáng mắt**, **Trắng răng** (theo viền mắt / vùng miệng)
 - **Sticker theo khuôn mặt**: vương miện, kính, tim, hoa, lấp lánh – bám theo độ nghiêng đầu
 - 9 **bộ lọc màu** (Tự nhiên, Hồng, Trong trẻo, Ấm, Lạnh, Hoài cổ, Phai, Đen trắng) + chỉnh cường độ
 - Giữ nút **so sánh** để xem ảnh gốc
@@ -22,7 +23,8 @@ kèm tính năng **tự chọn ảnh từ video đã quay**.
 - **Chạm để lấy nét + đo sáng**, **pinch để zoom** 1x–5x
 - **Cài đặt**: quay 30/60 fps, nén HEVC, tự lưu video, lật ảnh camera trước
 - Chế độ **Ảnh** (lưu thẳng vào thư viện Ảnh) và **Video** (quay video **đã làm đẹp** kèm âm thanh,
-  **tạm dừng / tiếp tục** – các đoạn được nối liền)
+  **tạm dừng / tiếp tục** – các đoạn được nối liền, **giới hạn 15/30/60 giây** với vòng tiến độ)
+- **Giữ nút chụp** để chụp liên tục 4 ảnh/giây (tối đa 30)
 - Thông số làm đẹp được nhớ giữa các lần mở app
 
 - **Mẫu làm đẹp**: 5 mẫu dựng sẵn (Tự nhiên, Ngọt ngào, Idol, Trong veo…) + lưu mẫu riêng
@@ -42,12 +44,13 @@ Tự mở sau khi quay xong, hoặc bấm **"Ảnh từ video"** để chọn vi
 - Khay ảnh đã lấy: chạm vào để **làm đẹp tiếp** (trình sửa ảnh), **Lưu tất cả**, hoặc **Ghép ảnh**
 - **Ghép ảnh** kiểu photobooth: 7 bố cục (2 dọc/ngang, dải 3/4, lưới 4/6/9), màu nền, viền bo góc
 - **Nút ống ngắm**: tìm khung nét nhất trong ±0.5s quanh vị trí đang xem (chống mờ do rung tay)
-- **Tạo GIF** từ đoạn tối đa 6s (8/12/15 fps, boomerang), **cắt video** (tắt tiếng tuỳ chọn)
+- **Tạo GIF** từ đoạn tối đa 6s (8/12/15 fps, boomerang), **cắt video** (tắt tiếng, tốc độ 0.5x–2x)
 - Lưu / chia sẻ video vừa quay
 
 ### 🗂️ Thư viện trong app
 - Ảnh/video đã chụp lưu trong app, lưới 3 cột lọc Ảnh/Video
 - Mở lại video để chọn khung, mở ảnh để sửa tiếp; làm đẹp ảnh có sẵn trong ứng dụng Ảnh
+- **Chọn nhiều**: chia sẻ, lưu vào Ảnh, ghép ảnh, xoá hàng loạt
 
 ### ✨ Trình sửa ảnh
 - Áp các hiệu ứng làm đẹp/bộ lọc lên ảnh tĩnh (khung lấy từ video hoặc ảnh từ thư viện)
@@ -89,12 +92,12 @@ mặt nạ môi, bố cục ghép ảnh, GIF, cắt video, chỉnh màu/cắt/xo
 làm mượt điểm mốc khuôn mặt, tạm dừng quay, xoá phông, sticker, di chuyển dữ liệu cài đặt, định dạng thời gian.
 
 Test tích hợp (`PipelineIntegrationTests`): ghi video thật bằng `VideoRecorder` trên simulator rồi chạy
-trích khung, gợi ý khung đẹp, tìm khung nét nhất, cắt video, mã hoá GIF, và ghi video có tạm dừng.
+trích khung, gợi ý khung đẹp, tìm khung nét nhất, cắt video (kể cả 0.5x / 2x), mã hoá GIF, và ghi video có tạm dừng.
 
 ## Phát hành
 - `Resources/PrivacyInfo.xcprivacy`: khai báo lý do dùng UserDefaults (CA92.1) và thời gian file (C617.1),
   không thu thập dữ liệu, không tracking
-- Phiên bản 1.2 (build 3) trong `project.yml`
+- Phiên bản 1.3 (build 4) trong `project.yml`
 
 ## Cấu trúc code
 ```

@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage(AppPreferences.Key.autoSaveVideo) private var autoSave = false
     @AppStorage(AppPreferences.Key.mirrorFrontPhoto) private var mirrorFront = true
     @AppStorage(AppPreferences.Key.showGrid) private var showGrid = false
+    @AppStorage(AppPreferences.Key.maxRecordSeconds) private var maxRecord = 0
     @Environment(\.dismiss) private var dismiss
     @State private var store = CaptureStore.shared
     @State private var confirmClear = false
@@ -18,6 +19,9 @@ struct SettingsView: View {
                     Picker("Tốc độ khung hình", selection: $fps) {
                         Text("30 fps").tag(30)
                         Text("60 fps").tag(60)
+                    }
+                    Picker("Giới hạn độ dài", selection: $maxRecord) {
+                        ForEach(RecordingLimit.options, id: \.self) { Text(RecordingLimit.label($0)).tag($0) }
                     }
                     Toggle("Nén HEVC (file nhỏ hơn)", isOn: $useHEVC)
                     Toggle("Tự lưu video vào Ảnh", isOn: $autoSave)

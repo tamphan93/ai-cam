@@ -9,6 +9,7 @@ enum AppPreferences {
         static let autoSaveVideo = "glowcam.autoSaveVideo"
         static let mirrorFrontPhoto = "glowcam.mirrorFrontPhoto"
         static let showGrid = "glowcam.showGrid"
+        static let maxRecordSeconds = "glowcam.maxRecordSeconds"
     }
 
     static func register() {
@@ -26,11 +27,31 @@ enum AppPreferences {
     static var autoSaveVideo: Bool { UserDefaults.standard.bool(forKey: Key.autoSaveVideo) }
     static var mirrorFrontPhoto: Bool { UserDefaults.standard.bool(forKey: Key.mirrorFrontPhoto) }
 
+    /// Giới hạn độ dài quay (giây), 0 = không giới hạn.
+    static var maxRecordSeconds: Int { UserDefaults.standard.integer(forKey: Key.maxRecordSeconds) }
+
     static var videoCodec: AVVideoCodecType { useHEVC ? .hevc : .h264 }
 
     /// Bitrate gợi ý theo codec / fps / số pixel.
     static func bitrate(width: Int, height: Int, fps: Int, hevc: Bool) -> Int {
         let base = Double(width * height) * Double(fps) * 0.18     // ~11 Mbps cho 1080p30 H.264
         return Int(hevc ? base * 0.6 : base)
+    }
+}
+
+/// Giới hạn thời lượng quay (kiểu video ngắn).
+enum RecordingLimit {
+    static let options = [0, 15, 30, 60]
+
+    static func label(_ seconds: Int) -> String { seconds == 0 ? "Không giới hạn" : "\(seconds) giây" }
+
+    /// Tiến độ 0...1, nil nếu không giới hạn.
+    static func progress(elapsed: TimeInterval, limit: Int) -> Double? {
+        guard limit > 0 else { return nil }
+        return min(max(elapsed / Double(limit), 0), 1)
+    }
+
+    static func shouldStop(elapsed: TimeInterval, limit: Int) -> Bool {
+        limit > 0 && elapsed >= Double(limit)
     }
 }
