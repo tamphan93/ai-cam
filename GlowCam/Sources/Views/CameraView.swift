@@ -6,7 +6,7 @@ struct CameraView: View {
     @State private var camera = CameraManager()
     @State private var mode: CaptureMode = .photo
     @State private var showBeauty = false
-    @State private var flash = false
+    @State private var shutterFlash = false
 
     @State private var videoPick: PhotosPickerItem?
     @State private var photoPick: PhotosPickerItem?
@@ -22,6 +22,8 @@ struct CameraView: View {
     @State private var zoomBase: CGFloat = 1
     @State private var focusVisible = false
     @State private var showSettings = false
+    @AppStorage("glowcam.flash") private var flash: FlashMode = .off
+    @State private var screenFlash = false
 
     @Environment(\.scenePhase) private var scenePhase
 
@@ -88,8 +90,11 @@ struct CameraView: View {
             }
             .padding(.bottom, 8)
 
-            if flash {
+            if shutterFlash {
                 Color.white.opacity(0.8).ignoresSafeArea().allowsHitTesting(false)
+            }
+            if screenFlash {
+                Color.white.ignoresSafeArea().allowsHitTesting(false)
             }
             if isImporting {
                 ProgressView("Đang mở video…")
@@ -106,8 +111,8 @@ struct CameraView: View {
             presented ? camera.stop() : camera.start()
         }
         .onChange(of: camera.flashTrigger) { _, _ in
-            flash = true
-            withAnimation(.easeOut(duration: 0.25)) { flash = false }
+            shutterFlash = true
+            withAnimation(.easeOut(duration: 0.25)) { shutterFlash = false }
         }
         .onChange(of: camera.focusPoint) { _, p in
             guard p != nil else { focusVisible = false; return }
@@ -177,6 +182,11 @@ struct CameraView: View {
             }
             .disabled(camera.isRecording)
             .accessibilityLabel("Tỉ lệ khung \(camera.aspect.rawValue)")
+
+            Button { flash = flash.next } label: {
+                circleIcon(flash.icon, tint: flash == .off ? .white : .yellow)
+            }
+            .accessibilityLabel(flash.label)
 
             Button { selfTimer = selfTimer.next } label: {
                 ZStack(alignment: .bottomTrailing) {
@@ -328,16 +338,37 @@ struct CameraView: View {
 
     private func performCapture() {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        let front = camera.position == .front
         switch mode {
-        case .photo: camera.capturePhoto()
-        case .video: camera.startRecording()
+        case .photo:
+            if flash.usesScreenFlash(front: front) {
+                Task { await captureWithScreenFlash() }
+            } else {
+                camera.capturePhoto(flash: flash)
+            }
+        case .video:
+            if flash.usesTorchForVideo(front: front) { camera.setTorch(true) }
+            camera.startRecording()
         }
     }
 
-    private func circleIcon(_ name: String) -> some View {
+    /// Camera trước: phủ màn hình trắng + tăng độ sáng tối đa để chiếu sáng mặt.
+    private func captureWithScreenFlash() async {
+        let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen
+        let oldBrightness = screen?.brightness ?? 0.5
+        screenFlash = true
+        screen?.brightness = 1
+        try? await Task.sleep(for: .milliseconds(350))   // chờ camera chỉnh phơi sáng theo ánh sáng mới
+        camera.capturePhoto(flash: .off)
+        try? await Task.sleep(for: .milliseconds(350))
+        screenFlash = false
+        screen?.brightness = oldBrightness
+    }
+
+    private func circleIcon(_ name: String, tint: Color = .white) -> some View {
         Image(systemName: name)
             .font(.system(size: 17, weight: .medium))
-            .foregroundStyle(.white)
+            .foregroundStyle(tint)
             .frame(width: 38, height: 38)
             .background(.black.opacity(0.4), in: Circle())
     }

@@ -80,3 +80,35 @@ enum PreviewGeometry {
         mirrored ? CGPoint(x: p.y, y: p.x) : CGPoint(x: p.y, y: 1 - p.x)
     }
 }
+
+/// Chế độ đèn flash. Camera sau: flash thật; camera trước: màn hình trắng (chỉ khi Bật).
+enum FlashMode: String, CaseIterable, Codable {
+    case off, auto, on
+
+    var next: FlashMode {
+        let all = Self.allCases
+        return all[(all.firstIndex(of: self)! + 1) % all.count]
+    }
+
+    var icon: String {
+        switch self {
+        case .off: return "bolt.slash.fill"
+        case .auto: return "bolt.badge.automatic.fill"
+        case .on: return "bolt.fill"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .off: return "Tắt flash"
+        case .auto: return "Flash tự động"
+        case .on: return "Bật flash"
+        }
+    }
+
+    /// Camera trước dùng màn hình làm đèn khi Bật.
+    func usesScreenFlash(front: Bool) -> Bool { front && self == .on }
+
+    /// Bật đèn pin khi quay video bằng camera sau.
+    func usesTorchForVideo(front: Bool) -> Bool { !front && self == .on }
+}

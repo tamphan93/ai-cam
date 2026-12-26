@@ -286,12 +286,32 @@ final class CameraManager: NSObject {
 
     // MARK: - Chụp ảnh
 
-    func capturePhoto() {
+    func capturePhoto(flash: FlashMode = .off) {
         flashTrigger += 1
         sessionQueue.async {
             let photoSettings = AVCapturePhotoSettings()
             photoSettings.photoQualityPrioritization = .balanced
+            if self.currentPosition == .back {
+                let wanted: AVCaptureDevice.FlashMode = flash == .on ? .on : (flash == .auto ? .auto : .off)
+                if self.photoCaptureOutput.supportedFlashModes.contains(wanted) {
+                    photoSettings.flashMode = wanted
+                }
+            }
             self.photoCaptureOutput.capturePhoto(with: photoSettings, delegate: self)
+        }
+    }
+
+    /// Đèn pin (camera sau) – dùng khi quay video với flash Bật.
+    func setTorch(_ on: Bool) {
+        sessionQueue.async {
+            guard let device = self.videoInput?.device, device.hasTorch,
+                  (try? device.lockForConfiguration()) != nil else { return }
+            if on, device.isTorchModeSupported(.on) {
+                try? device.setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel)
+            } else if device.isTorchModeSupported(.off) {
+                device.torchMode = .off
+            }
+            device.unlockForConfiguration()
         }
     }
 
@@ -315,6 +335,7 @@ final class CameraManager: NSObject {
     func stopRecording() {
         guard isRecording else { return }
         isRecording = false
+        setTorch(false)
         timer?.invalidate()
         timer = nil
         dataQueue.async {

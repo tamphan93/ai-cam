@@ -59,3 +59,22 @@ final class CameraGeometryTests: XCTestCase {
                        CGPoint(x: 0.5, y: 0.5))
     }
 }
+
+final class FlashModeTests: XCTestCase {
+    func testCycle() {
+        XCTAssertEqual(FlashMode.off.next, .auto)
+        XCTAssertEqual(FlashMode.on.next, .off)
+    }
+
+    func testScreenFlashOnlyFrontAndOn() {
+        XCTAssertTrue(FlashMode.on.usesScreenFlash(front: true))
+        XCTAssertFalse(FlashMode.auto.usesScreenFlash(front: true))
+        XCTAssertFalse(FlashMode.on.usesScreenFlash(front: false))
+    }
+
+    func testTorchOnlyBackAndOn() {
+        XCTAssertTrue(FlashMode.on.usesTorchForVideo(front: false))
+        XCTAssertFalse(FlashMode.on.usesTorchForVideo(front: true))
+        XCTAssertFalse(FlashMode.auto.usesTorchForVideo(front: false))
+    }
+}
