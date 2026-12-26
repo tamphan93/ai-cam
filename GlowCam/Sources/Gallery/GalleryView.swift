@@ -10,7 +10,20 @@ struct GalleryView: View {
     @State private var filter: Filter = .all
     @State private var photoPick: PhotosPickerItem?
     @State private var editingImage: ImageItem?
+    @State private var selecting = false
+    @State private var selected: Set<URL> = []
+    @State private var confirmDelete = false
+    @State private var collageImages: CollageImages?
+    @State private var toast: String?
+    @State private var isWorking = false
     @Environment(\.dismiss) private var dismiss
+
+    struct CollageImages: Identifiable {
+        let id = UUID()
+        let images: [UIImage]
+    }
+
+    private var selectedItems: [CaptureItem] { store.items.filter { selected.contains($0.id) } }
 
     enum Filter: String, CaseIterable { case all = "Tất cả", photo = "Ảnh", video = "Video" }
 
@@ -33,7 +46,23 @@ struct GalleryView: View {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
                             ForEach(shown) { item in
                                 GalleryCell(item: item)
-                                    .onTapGesture { open(item) }
+                                    .overlay(alignment: .topTrailing) {
+                                        if selecting {
+                                            Image(systemName: selected.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                                                .font(.title3)
+                                                .foregroundStyle(.white, Color.accentColor)
+                                                .shadow(radius: 2)
+                                                .padding(6)
+                                        }
+                                    }
+                                    .opacity(selecting && !selected.contains(item.id) ? 0.7 : 1)
+                                    .onTapGesture {
+                                        if selecting {
+                                            if selected.contains(item.id) { selected.remove(item.id) } else { selected.insert(item.id) }
+                                        } else {
+                                            open(item)
+                                        }
+                                    }
                                     .contextMenu {
                                         ShareLink(item: item.url) { Label("Chia sẻ", systemImage: "square.and.arrow.up") }
                                         Button(role: .destructive) { store.delete(item) } label: {
@@ -48,12 +77,31 @@ struct GalleryView: View {
             .navigationTitle("Thư viện GlowCam")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Đóng") { dismiss() } }
-                ToolbarItem(placement: .topBarTrailing) {
-                    PhotosPicker(selection: $photoPick, matching: .images) {
-                        Image(systemName: "photo.badge.plus")
+                ToolbarItem(placement: .topBarLeading) {
+                    if selecting {
+                        Button("Huỷ") { selecting = false; selected.removeAll() }
+                    } else {
+                        Button("Đóng") { dismiss() }
                     }
-                    .accessibilityLabel("Sửa ảnh từ ứng dụng Ảnh")
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if !selecting {
+                        PhotosPicker(selection: $photoPick, matching: .images) {
+                            Image(systemName: "photo.badge.plus")
+                        }
+                        .accessibilityLabel("Sửa ảnh từ ứng dụng Ảnh")
+                    }
+                    if !store.items.isEmpty {
+                        Button(selecting ? (selected.count == shown.count ? "Bỏ chọn" : "Chọn hết") : "Chọn") {
+                            if !selecting {
+                                selecting = true
+                            } else if selected.count == shown.count {
+                                selected.removeAll()
+                            } else {
+                                selected = Set(shown.map(\.id))
+                            }
+                        }
+                    }
                 }
                 ToolbarItem(placement: .principal) {
                     Picker("Lọc", selection: $filter) {
@@ -64,6 +112,25 @@ struct GalleryView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            if selecting { selectionBar }
+        }
+        .overlay(alignment: .top) {
+            if let toast {
+                Text(toast).padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.black.opacity(0.8), in: Capsule())
+                    .padding(.top, 60)
+            }
+        }
+        .confirmationDialog("Xoá \(selected.count) mục khỏi thư viện GlowCam?", isPresented: $confirmDelete,
+                            titleVisibility: .visible) {
+            Button("Xoá", role: .destructive) {
+                store.delete(selectedItems)
+                selected.removeAll()
+                selecting = false
+            }
+        }
+        .fullScreenCover(item: $collageImages) { CollageView(images: $0.images) }
         .preferredColorScheme(.dark)
         .fullScreenCover(item: $openedVideo) { FramePickerView(item: $0) }
         .fullScreenCover(item: $openedPhoto) { CapturedPhotoView(item: $0) }
@@ -76,6 +143,61 @@ struct GalleryView: View {
                     editingImage = ImageItem(image: image)
                 }
             }
+        }
+    }
+
+    // MARK: Chọn nhiều
+
+    private var selectionBar: some View {
+        let items = selectedItems
+        let photos = items.filter { $0.kind == .photo }
+        return HStack(spacing: 22) {
+            Text("Đã chọn \(items.count)").font(.subheadline.weight(.semibold))
+            Spacer()
+            if isWorking { ProgressView() }
+            ShareLink(items: items.map(\.url)) { Image(systemName: "square.and.arrow.up") }
+                .disabled(items.isEmpty)
+            Button { Task { await saveToPhotos(items) } } label: { Image(systemName: "square.and.arrow.down") }
+                .disabled(items.isEmpty || isWorking)
+                .accessibilityLabel("Lưu vào Ảnh")
+            Button { makeCollage(photos) } label: { Image(systemName: "square.grid.2x2") }
+                .disabled(photos.count < 2)
+                .accessibilityLabel("Ghép ảnh")
+            Button(role: .destructive) { confirmDelete = true } label: { Image(systemName: "trash") }
+                .disabled(items.isEmpty)
+        }
+        .font(.title3)
+        .padding(.horizontal, 20).padding(.vertical, 12)
+        .background(.ultraThinMaterial)
+    }
+
+    private func saveToPhotos(_ items: [CaptureItem]) async {
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            for item in items {
+                switch item.kind {
+                case .photo: try await PhotoLibrary.save(imageData: try Data(contentsOf: item.url))
+                case .video: try await PhotoLibrary.saveVideo(at: item.url)
+                }
+            }
+            show("Đã lưu \(items.count) mục vào Ảnh")
+        } catch {
+            show(error.localizedDescription)
+        }
+    }
+
+    private func makeCollage(_ photos: [CaptureItem]) {
+        let images = photos.prefix(9).compactMap { UIImage(contentsOfFile: $0.url.path) }
+        guard images.count >= 2 else { return }
+        collageImages = CollageImages(images: Array(images))
+    }
+
+    private func show(_ text: String) {
+        toast = text
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            if toast == text { toast = nil }
         }
     }
 

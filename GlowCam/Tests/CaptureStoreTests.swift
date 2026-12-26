@@ -41,7 +41,7 @@ final class CaptureStoreTests: XCTestCase {
         XCTAssertEqual(reloaded.items.count, 2)
         XCTAssertGreaterThan(reloaded.totalBytes, 0)
 
-        reloaded.delete(video)
+        reloaded.delete([video])
         XCTAssertEqual(reloaded.items.count, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: video.url.path))
         reloaded.deleteAll()

@@ -81,6 +81,10 @@ final class CaptureStore {
         ThumbnailCache.shared.remove(item.url)
     }
 
+    func delete(_ batch: [CaptureItem]) {
+        for item in batch { delete(item) }
+    }
+
     func deleteAll() {
         for item in items { try? FileManager.default.removeItem(at: item.url) }
         items.removeAll()
