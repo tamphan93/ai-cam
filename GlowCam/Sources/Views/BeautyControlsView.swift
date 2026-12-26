@@ -7,12 +7,15 @@ struct BeautyControlsView: View {
 
     @State private var tab: Tab = .beauty
     @State private var selected: BeautyFeature = .smoothing
+    @State private var store = PresetStore.shared
+    @State private var naming = false
+    @State private var newName = ""
 
-    enum Tab: String, CaseIterable { case beauty = "Làm đẹp", filter = "Bộ lọc" }
+    enum Tab: String, CaseIterable { case presets = "Mẫu", beauty = "Làm đẹp", filter = "Bộ lọc" }
 
     var body: some View {
         VStack(spacing: 14) {
-            sliderRow
+            if tab != .presets { sliderRow }
 
             if tab == .beauty, selected == .lipstick {
                 lipColorRow
@@ -20,9 +23,13 @@ struct BeautyControlsView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 18) {
-                    if tab == .beauty {
+                    switch tab {
+                    case .presets:
+                        ForEach(store.all) { presetButton($0) }
+                        saveButton
+                    case .beauty:
                         ForEach(BeautyFeature.allCases) { featureButton($0) }
-                    } else {
+                    case .filter:
                         ForEach(FilterPreset.allCases) { filterButton($0) }
                     }
                 }
@@ -48,6 +55,60 @@ struct BeautyControlsView: View {
         .padding(16)
         .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .padding(.horizontal, 10)
+        .alert("Lưu mẫu làm đẹp", isPresented: $naming) {
+            TextField("Tên mẫu", text: $newName)
+            Button("Huỷ", role: .cancel) {}
+            Button("Lưu") { store.add(name: newName, settings: settings) }
+        } message: {
+            Text("Lưu thông số hiện tại để dùng lại nhanh.")
+        }
+    }
+
+    private func presetButton(_ preset: BeautyPreset) -> some View {
+        let isOn = store.matching(settings)?.id == preset.id
+        return Button {
+            withAnimation(.snappy) { settings = preset.settings }
+            UISelectionFeedbackGenerator().selectionChanged()
+        } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .fill(LinearGradient(colors: preset.settings.filter.swatch,
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: 48, height: 48)
+                        .overlay(Circle().stroke(isOn ? Color.accentColor : .clear, lineWidth: 3))
+                    Text(String(preset.name.prefix(1)))
+                        .font(.headline)
+                        .foregroundStyle(.black.opacity(0.65))
+                }
+                Text(preset.name).font(.caption2).lineLimit(1)
+                    .frame(maxWidth: 64)
+                    .foregroundStyle(isOn ? Color.accentColor : .white)
+            }
+        }
+        .contextMenu {
+            if !preset.isBuiltIn {
+                Button(role: .destructive) { store.delete(preset) } label: {
+                    Label("Xoá mẫu", systemImage: "trash")
+                }
+            }
+        }
+    }
+
+    private var saveButton: some View {
+        Button {
+            newName = ""
+            naming = true
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: "plus")
+                    .font(.system(size: 20, weight: .semibold))
+                    .frame(width: 48, height: 48)
+                    .background(.white.opacity(0.15), in: Circle())
+                Text("Lưu mẫu").font(.caption2)
+            }
+            .foregroundStyle(.white)
+        }
     }
 
     private var sliderRow: some View {
@@ -85,7 +146,7 @@ struct BeautyControlsView: View {
     }
 
     private var sliderBinding: Binding<Double> {
-        if tab == .beauty {
+        if tab != .filter {
             return Binding(get: { settings[selected] }, set: { settings[selected] = $0 })
         }
         return $settings.filterIntensity
