@@ -2,7 +2,7 @@ import Foundation
 
 /// Các tính năng làm đẹp, mỗi cái có thanh trượt 0...1.
 enum BeautyFeature: String, CaseIterable, Identifiable, Codable {
-    case smoothing, whitening, rosy, slim, bigEyes, lipstick, blush, sharpen
+    case smoothing, whitening, rosy, slim, bigEyes, lipstick, blush, sharpen, bokeh
 
     var id: String { rawValue }
 
@@ -16,6 +16,7 @@ enum BeautyFeature: String, CaseIterable, Identifiable, Codable {
         case .lipstick: return "Son môi"
         case .blush: return "Má hồng"
         case .sharpen: return "Làm nét"
+        case .bokeh: return "Xoá phông"
         }
     }
 
@@ -29,6 +30,7 @@ enum BeautyFeature: String, CaseIterable, Identifiable, Codable {
         case .lipstick: return "mouth"
         case .blush: return "circle.hexagongrid"
         case .sharpen: return "camera.aperture"
+        case .bokeh: return "person.and.background.dotted"
         }
     }
 }
@@ -43,6 +45,7 @@ struct BeautySettings: Equatable, Codable {
     var lipColor: LipColor = .rose
     var blush: Double = 0
     var sharpen: Double = 0
+    var bokeh: Double = 0
     var filter: FilterPreset = .none
     var filterIntensity: Double = 0.8
 
@@ -51,7 +54,7 @@ struct BeautySettings: Equatable, Codable {
 
     /// Tắt hết – dùng cho trình sửa ảnh (khung hình từ video đã làm đẹp sẵn).
     static let off = BeautySettings(smoothing: 0, whitening: 0, rosy: 0, slim: 0, bigEyes: 0,
-                                    lipstick: 0, lipColor: .rose, blush: 0, sharpen: 0,
+                                    lipstick: 0, lipColor: .rose, blush: 0, sharpen: 0, bokeh: 0,
                                     filter: .none, filterIntensity: 0.8)
 
     subscript(feature: BeautyFeature) -> Double {
@@ -65,6 +68,7 @@ struct BeautySettings: Equatable, Codable {
             case .lipstick: return lipstick
             case .blush: return blush
             case .sharpen: return sharpen
+            case .bokeh: return bokeh
             }
         }
         set {
@@ -77,6 +81,7 @@ struct BeautySettings: Equatable, Codable {
             case .lipstick: lipstick = newValue
             case .blush: blush = newValue
             case .sharpen: sharpen = newValue
+            case .bokeh: bokeh = newValue
             }
         }
     }
@@ -100,7 +105,7 @@ struct BeautySettings: Equatable, Codable {
 // Giải mã chịu lỗi: bản lưu cũ thiếu khoá mới vẫn đọc được (khoá thiếu lấy giá trị mặc định).
 extension BeautySettings {
     private enum CodingKeys: String, CodingKey {
-        case smoothing, whitening, rosy, slim, bigEyes, lipstick, lipColor, blush, sharpen, filter, filterIntensity
+        case smoothing, whitening, rosy, slim, bigEyes, lipstick, lipColor, blush, sharpen, bokeh, filter, filterIntensity
     }
 
     init(from decoder: Decoder) throws {
@@ -116,6 +121,7 @@ extension BeautySettings {
             lipColor: (try? c.decodeIfPresent(LipColor.self, forKey: .lipColor)) ?? d.lipColor,
             blush: try c.decodeIfPresent(Double.self, forKey: .blush) ?? d.blush,
             sharpen: try c.decodeIfPresent(Double.self, forKey: .sharpen) ?? d.sharpen,
+            bokeh: try c.decodeIfPresent(Double.self, forKey: .bokeh) ?? d.bokeh,
             filter: (try? c.decodeIfPresent(FilterPreset.self, forKey: .filter)) ?? d.filter,
             filterIntensity: try c.decodeIfPresent(Double.self, forKey: .filterIntensity) ?? d.filterIntensity
         )
@@ -160,7 +166,7 @@ extension BeautySettings {
             return s
         case .critical:
             var s = self
-            s.slim = 0; s.bigEyes = 0; s.lipstick = 0; s.blush = 0; s.sharpen = 0
+            s.slim = 0; s.bigEyes = 0; s.lipstick = 0; s.blush = 0; s.sharpen = 0; s.bokeh = 0
             s.smoothing = min(s.smoothing, 0.3)
             return s
         default:

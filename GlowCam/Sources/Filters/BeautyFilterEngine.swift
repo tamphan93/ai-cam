@@ -32,7 +32,8 @@ final class BeautyFilterEngine {
 
     // MARK: - Public
 
-    func apply(to input: CIImage, settings s: BeautySettings, faces: [FaceGeometry]) -> CIImage {
+    func apply(to input: CIImage, settings s: BeautySettings, faces: [FaceGeometry],
+               personMask: CIImage? = nil) -> CIImage {
         let extent = input.extent
         var image = input
 
@@ -51,6 +52,9 @@ final class BeautyFilterEngine {
         if s.rosy > 0.01 {
             image = rosy(image, amount: s.rosy)
         }
+        if s.bokeh > 0.01, let personMask {
+            image = blurBackground(image, mask: personMask, amount: s.bokeh)
+        }
         if s.sharpen > 0.01 {
             image = image.applyingFilter("CISharpenLuminance", parameters: [
                 kCIInputSharpnessKey: 0.8 * s.sharpen,
@@ -63,12 +67,31 @@ final class BeautyFilterEngine {
 
     /// Ảnh tĩnh: tự dò mặt rồi áp hiệu ứng, trả về UIImage.
     func render(_ image: CIImage, settings: BeautySettings, faces: [FaceGeometry]? = nil,
-                adjustments: ImageAdjustments = ImageAdjustments()) -> UIImage? {
+                adjustments: ImageAdjustments = ImageAdjustments(), personMask: CIImage? = nil) -> UIImage? {
         let f = faces ?? FaceDetector.detect(in: image)
-        var output = apply(to: image, settings: settings, faces: f)
+        let mask = settings.bokeh > 0.01 ? (personMask ?? PersonSegmenter.mask(for: image)) : nil
+        var output = apply(to: image, settings: settings, faces: f, personMask: mask)
         if !adjustments.isIdentity { output = adjustments.apply(to: output) }
         guard let cg = context.createCGImage(output, from: output.extent) else { return nil }
         return UIImage(cgImage: cg)
+    }
+
+    // MARK: - Xoá phông
+
+    /// Làm mờ nền, giữ người (mặt nạ trắng = người), viền mặt nạ được làm mềm.
+    func blurBackground(_ image: CIImage, mask: CIImage, amount: Double) -> CIImage {
+        let extent = image.extent
+        let scale = max(min(extent.width, extent.height) / 1080, 0.3)
+        let blurred = image.clampedToExtent()
+            .applyingGaussianBlur(sigma: (4 + 22 * amount) * scale)
+            .cropped(to: extent)
+        let softMask = mask.clampedToExtent()
+            .applyingGaussianBlur(sigma: 3 * scale)
+            .cropped(to: extent)
+        return image.applyingFilter("CIBlendWithMask", parameters: [
+            kCIInputBackgroundImageKey: blurred,
+            kCIInputMaskImageKey: softMask,
+        ]).cropped(to: extent)
     }
 
     // MARK: - Mịn da

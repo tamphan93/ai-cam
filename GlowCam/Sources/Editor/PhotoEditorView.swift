@@ -16,6 +16,7 @@ final class PhotoEditorModel {
     @ObservationIgnored private var fullImage: CIImage?
     @ObservationIgnored private var previewImage: CIImage?
     @ObservationIgnored private var previewFaces: [FaceGeometry]?
+    @ObservationIgnored private var previewMask: CIImage?
     @ObservationIgnored private var renderTask: Task<Void, Never>?
 
     init(image: UIImage, settings: BeautySettings) {
@@ -48,8 +49,16 @@ final class PhotoEditorModel {
         renderTask = Task {
             try? await Task.sleep(for: .milliseconds(40))   // gom các lần kéo slider
             if Task.isCancelled { return }
+            // Mặt nạ tách người chỉ tính một lần cho ảnh xem trước
+            if s.bokeh > 0.01, previewMask == nil {
+                previewMask = await Task.detached(priority: .userInitiated) {
+                    PersonSegmenter.mask(for: previewImage)
+                }.value
+            }
+            let mask = previewMask
             let image = await Task.detached(priority: .userInitiated) {
-                BeautyFilterEngine.shared.render(previewImage, settings: s, faces: faces, adjustments: adj)
+                BeautyFilterEngine.shared.render(previewImage, settings: s, faces: faces, adjustments: adj,
+                                                 personMask: mask)
             }.value
             if !Task.isCancelled { preview = image }
         }

@@ -73,6 +73,7 @@ final class CameraManager: NSObject {
     @ObservationIgnored private var hasAudio = false
     private let engine = BeautyFilterEngine.shared
     private let faceTracker = FaceTracker()
+    private let segmentationTracker = SegmentationTracker()
     // Chỉ truy cập trên dataQueue:
     @ObservationIgnored private var thermalWarned = false
     @ObservationIgnored private var wantsRecording = false
@@ -217,6 +218,7 @@ final class CameraManager: NSObject {
         let newPosition: AVCaptureDevice.Position = position == .front ? .back : .front
         position = newPosition
         faceTracker.reset()
+        segmentationTracker.reset()
         sessionQueue.async {
             guard let device = Self.camera(for: newPosition),
                   let newInput = try? AVCaptureDeviceInput(device: device) else { return }
@@ -413,7 +415,14 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         } else {
             let faces = faceTracker.faces(for: pixelBuffer).map { $0.translated(dx: -crop.minX, dy: -crop.minY) }
             let thermal = ProcessInfo.processInfo.thermalState
-            processed = engine.apply(to: source, settings: settingsBox.value.throttled(for: thermal), faces: faces)
+            let settings = settingsBox.value.throttled(for: thermal)
+            var personMask: CIImage?
+            if settings.bokeh > 0.01, let m = segmentationTracker.mask(for: pixelBuffer) {
+                personMask = PersonSegmenter.scaled(m, to: full.extent)
+                    .cropped(to: crop)
+                    .transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
+            }
+            processed = engine.apply(to: source, settings: settings, faces: faces, personMask: personMask)
             if thermal.rawValue >= ProcessInfo.ThermalState.serious.rawValue, !thermalWarned {
                 thermalWarned = true
                 DispatchQueue.main.async { self.message = "Máy đang nóng – tạm giảm bớt hiệu ứng để camera mượt hơn." }
