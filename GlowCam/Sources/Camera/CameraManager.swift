@@ -19,6 +19,8 @@ final class CameraManager: NSObject {
     var isRecording = false
     var recordingDuration: TimeInterval = 0
     var isPaused = false
+    var isBursting = false
+    var burstCount = 0
     var lastPhoto: UIImage?
     var recordedVideo: VideoItem?
     var flashTrigger = 0
@@ -79,6 +81,7 @@ final class CameraManager: NSObject {
     @ObservationIgnored private var wantsRecording = false
     @ObservationIgnored private var recorder: VideoRecorder?
     @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var burstTimer: Timer?
 
     override init() {
         super.init()
@@ -303,11 +306,11 @@ final class CameraManager: NSObject {
 
     // MARK: - Chụp ảnh
 
-    func capturePhoto(flash: FlashMode = .off) {
+    func capturePhoto(flash: FlashMode = .off, fast: Bool = false) {
         flashTrigger += 1
         sessionQueue.async {
             let photoSettings = AVCapturePhotoSettings()
-            photoSettings.photoQualityPrioritization = .balanced
+            photoSettings.photoQualityPrioritization = fast ? .speed : .balanced
             if self.currentPosition == .back {
                 let wanted: AVCaptureDevice.FlashMode = flash == .on ? .on : (flash == .auto ? .auto : .off)
                 if self.photoCaptureOutput.supportedFlashModes.contains(wanted) {
@@ -316,6 +319,30 @@ final class CameraManager: NSObject {
             }
             self.photoCaptureOutput.capturePhoto(with: photoSettings, delegate: self)
         }
+    }
+
+    // MARK: - Chụp liên tục (giữ nút chụp)
+
+    func startBurst() {
+        guard !isBursting, !isRecording else { return }
+        isBursting = true
+        burstCount = 0
+        burstTick()
+        burstTimer = Timer.scheduledTimer(withTimeInterval: BurstPolicy.interval, repeats: true) { [weak self] _ in
+            self?.burstTick()
+        }
+    }
+
+    func stopBurst() {
+        burstTimer?.invalidate()
+        burstTimer = nil
+        isBursting = false
+    }
+
+    private func burstTick() {
+        guard BurstPolicy.shouldContinue(taken: burstCount) else { stopBurst(); return }
+        burstCount += 1
+        capturePhoto(flash: .off, fast: true)
     }
 
     /// Đèn pin (camera sau) – dùng khi quay video với flash Bật.
@@ -486,3 +513,11 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
 /// Trạng thái nội bộ được đồng bộ bằng sessionQueue / dataQueue / LockedBox,
 /// trạng thái UI chỉ đổi trên main thread.
 extension CameraManager: @unchecked Sendable {}
+
+/// Nhịp chụp liên tục.
+enum BurstPolicy {
+    static let interval: TimeInterval = 0.25   // 4 ảnh/giây
+    static let maxCount = 30
+
+    static func shouldContinue(taken: Int) -> Bool { taken < maxCount }
+}

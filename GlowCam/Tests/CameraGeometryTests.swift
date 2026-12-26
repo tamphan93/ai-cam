@@ -78,3 +78,12 @@ final class FlashModeTests: XCTestCase {
         XCTAssertFalse(FlashMode.auto.usesTorchForVideo(front: false))
     }
 }
+
+final class BurstPolicyTests: XCTestCase {
+    func testLimit() {
+        XCTAssertTrue(BurstPolicy.shouldContinue(taken: 0))
+        XCTAssertTrue(BurstPolicy.shouldContinue(taken: BurstPolicy.maxCount - 1))
+        XCTAssertFalse(BurstPolicy.shouldContinue(taken: BurstPolicy.maxCount))
+        XCTAssertEqual(1 / BurstPolicy.interval, 4, accuracy: 0.001)
+    }
+}

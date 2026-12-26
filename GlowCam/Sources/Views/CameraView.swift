@@ -26,6 +26,8 @@ struct CameraView: View {
     @State private var showExposure = false
     @AppStorage("glowcam.onboarded") private var onboarded = false
     @State private var showOnboarding = false
+    @State private var burstArm: Task<Void, Never>?
+    @State private var pressing = false
     @State private var exposureHideTask: Task<Void, Never>?
 
     @Environment(\.scenePhase) private var scenePhase
@@ -332,8 +334,7 @@ struct CameraView: View {
     }
 
     private var shutterButton: some View {
-        Button { shutterTapped() } label: {
-            ZStack {
+        ZStack {
                 Circle().stroke(.white, lineWidth: 5).frame(width: 78, height: 78)
                 if countdown != nil {
                     Image(systemName: "xmark").font(.title.bold()).foregroundStyle(.white)
@@ -344,10 +345,48 @@ struct CameraView: View {
                 } else {
                     Circle().fill(.red).frame(width: 64, height: 64)
                 }
-            }
-            .animation(.snappy, value: camera.isRecording)
         }
-        .accessibilityLabel(mode == .photo ? "Chụp ảnh" : (camera.isRecording ? "Dừng quay" : "Quay video"))
+        .scaleEffect(pressing ? 0.92 : 1)
+        .animation(.snappy, value: camera.isRecording)
+        .animation(.snappy, value: pressing)
+        .overlay(alignment: .top) {
+            if camera.isBursting {
+                Text("\(camera.burstCount)")
+                    .font(.caption.bold().monospacedDigit())
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Color.accentColor, in: Capsule())
+                    .foregroundStyle(.white)
+                    .offset(y: -26)
+            }
+        }
+        .contentShape(Circle())
+        // Chạm: chụp / quay. Giữ (chế độ Ảnh): chụp liên tục đến khi thả tay.
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+                guard !pressing else { return }
+                pressing = true
+                burstArm = Task {
+                    try? await Task.sleep(for: .milliseconds(450))
+                    if !Task.isCancelled, mode == .photo, countdown == nil, timerTask == nil {
+                        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                        camera.startBurst()
+                    }
+                }
+            }
+            .onEnded { _ in
+                pressing = false
+                burstArm?.cancel()
+                burstArm = nil
+                if camera.isBursting {
+                    camera.stopBurst()
+                } else {
+                    shutterTapped()
+                }
+            })
+        .accessibilityElement()
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(mode == .photo ? "Chụp ảnh, giữ để chụp liên tục" : (camera.isRecording ? "Dừng quay" : "Quay video"))
+        .accessibilityAction { shutterTapped() }
     }
 
     private func scheduleExposureHide() {
