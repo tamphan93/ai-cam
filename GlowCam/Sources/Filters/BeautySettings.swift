@@ -2,7 +2,7 @@ import Foundation
 
 /// Các tính năng làm đẹp, mỗi cái có thanh trượt 0...1.
 enum BeautyFeature: String, CaseIterable, Identifiable, Codable {
-    case smoothing, whitening, rosy, slim, bigEyes, lipstick, blush, sharpen, bokeh
+    case smoothing, whitening, rosy, slim, bigEyes, lipstick, blush, sharpen, bokeh, eyeBright, teeth
 
     var id: String { rawValue }
 
@@ -17,6 +17,8 @@ enum BeautyFeature: String, CaseIterable, Identifiable, Codable {
         case .blush: return "Má hồng"
         case .sharpen: return "Làm nét"
         case .bokeh: return "Xoá phông"
+        case .eyeBright: return "Sáng mắt"
+        case .teeth: return "Trắng răng"
         }
     }
 
@@ -31,6 +33,8 @@ enum BeautyFeature: String, CaseIterable, Identifiable, Codable {
         case .blush: return "circle.hexagongrid"
         case .sharpen: return "camera.aperture"
         case .bokeh: return "person.and.background.dotted"
+        case .eyeBright: return "eye.circle"
+        case .teeth: return "mouth.fill"
         }
     }
 }
@@ -46,6 +50,8 @@ struct BeautySettings: Equatable, Codable {
     var blush: Double = 0
     var sharpen: Double = 0
     var bokeh: Double = 0
+    var eyeBright: Double = 0
+    var teeth: Double = 0
     var sticker: StickerKind = .none
     var filter: FilterPreset = .none
     var filterIntensity: Double = 0.8
@@ -56,7 +62,7 @@ struct BeautySettings: Equatable, Codable {
     /// Tắt hết – dùng cho trình sửa ảnh (khung hình từ video đã làm đẹp sẵn).
     static let off = BeautySettings(smoothing: 0, whitening: 0, rosy: 0, slim: 0, bigEyes: 0,
                                     lipstick: 0, lipColor: .rose, blush: 0, sharpen: 0, bokeh: 0,
-                                    sticker: .none, filter: .none, filterIntensity: 0.8)
+                                    eyeBright: 0, teeth: 0, sticker: .none, filter: .none, filterIntensity: 0.8)
 
     subscript(feature: BeautyFeature) -> Double {
         get {
@@ -70,6 +76,8 @@ struct BeautySettings: Equatable, Codable {
             case .blush: return blush
             case .sharpen: return sharpen
             case .bokeh: return bokeh
+            case .eyeBright: return eyeBright
+            case .teeth: return teeth
             }
         }
         set {
@@ -83,6 +91,8 @@ struct BeautySettings: Equatable, Codable {
             case .blush: blush = newValue
             case .sharpen: sharpen = newValue
             case .bokeh: bokeh = newValue
+            case .eyeBright: eyeBright = newValue
+            case .teeth: teeth = newValue
             }
         }
     }
@@ -106,7 +116,7 @@ struct BeautySettings: Equatable, Codable {
 // Giải mã chịu lỗi: bản lưu cũ thiếu khoá mới vẫn đọc được (khoá thiếu lấy giá trị mặc định).
 extension BeautySettings {
     private enum CodingKeys: String, CodingKey {
-        case smoothing, whitening, rosy, slim, bigEyes, lipstick, lipColor, blush, sharpen, bokeh, sticker, filter, filterIntensity
+        case smoothing, whitening, rosy, slim, bigEyes, lipstick, lipColor, blush, sharpen, bokeh, eyeBright, teeth, sticker, filter, filterIntensity
     }
 
     init(from decoder: Decoder) throws {
@@ -123,6 +133,8 @@ extension BeautySettings {
             blush: try c.decodeIfPresent(Double.self, forKey: .blush) ?? d.blush,
             sharpen: try c.decodeIfPresent(Double.self, forKey: .sharpen) ?? d.sharpen,
             bokeh: try c.decodeIfPresent(Double.self, forKey: .bokeh) ?? d.bokeh,
+            eyeBright: try c.decodeIfPresent(Double.self, forKey: .eyeBright) ?? d.eyeBright,
+            teeth: try c.decodeIfPresent(Double.self, forKey: .teeth) ?? d.teeth,
             sticker: (try? c.decodeIfPresent(StickerKind.self, forKey: .sticker)) ?? d.sticker,
             filter: (try? c.decodeIfPresent(FilterPreset.self, forKey: .filter)) ?? d.filter,
             filterIntensity: try c.decodeIfPresent(Double.self, forKey: .filterIntensity) ?? d.filterIntensity
@@ -169,6 +181,7 @@ extension BeautySettings {
         case .critical:
             var s = self
             s.slim = 0; s.bigEyes = 0; s.lipstick = 0; s.blush = 0; s.sharpen = 0; s.bokeh = 0
+            s.eyeBright = 0; s.teeth = 0
             s.smoothing = min(s.smoothing, 0.3)
             return s
         default:

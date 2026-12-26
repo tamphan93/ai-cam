@@ -12,6 +12,8 @@ struct FaceGeometry {
     var contour: [CGPoint]
     var outerLips: [CGPoint] = []
     var innerLips: [CGPoint] = []
+    var leftEyeOutline: [CGPoint] = []
+    var rightEyeOutline: [CGPoint] = []
 
     func translated(dx: CGFloat, dy: CGFloat) -> FaceGeometry {
         let t = CGAffineTransform(translationX: dx, y: dy)
@@ -21,7 +23,9 @@ struct FaceGeometry {
                             nose: nose?.applying(t),
                             contour: contour.map { $0.applying(t) },
                             outerLips: outerLips.map { $0.applying(t) },
-                            innerLips: innerLips.map { $0.applying(t) })
+                            innerLips: innerLips.map { $0.applying(t) },
+                            leftEyeOutline: leftEyeOutline.map { $0.applying(t) },
+                            rightEyeOutline: rightEyeOutline.map { $0.applying(t) })
     }
 
     func scaled(by s: CGFloat) -> FaceGeometry {
@@ -32,7 +36,9 @@ struct FaceGeometry {
                             nose: nose?.applying(t),
                             contour: contour.map { $0.applying(t) },
                             outerLips: outerLips.map { $0.applying(t) },
-                            innerLips: innerLips.map { $0.applying(t) })
+                            innerLips: innerLips.map { $0.applying(t) },
+                            leftEyeOutline: leftEyeOutline.map { $0.applying(t) },
+                            rightEyeOutline: rightEyeOutline.map { $0.applying(t) })
     }
 }
 
@@ -67,7 +73,9 @@ enum FaceDetector {
                 nose: center(lm?.nose),
                 contour: lm?.faceContour?.pointsInImage(imageSize: size) ?? [],
                 outerLips: lm?.outerLips?.pointsInImage(imageSize: size) ?? [],
-                innerLips: lm?.innerLips?.pointsInImage(imageSize: size) ?? []
+                innerLips: lm?.innerLips?.pointsInImage(imageSize: size) ?? [],
+                leftEyeOutline: lm?.leftEye?.pointsInImage(imageSize: size) ?? [],
+                rightEyeOutline: lm?.rightEye?.pointsInImage(imageSize: size) ?? []
             )
         }
     }
@@ -148,6 +156,8 @@ enum FaceSmoother {
                             nose: blend(a.nose, b.nose, t),
                             contour: blend(a.contour, b.contour, t),
                             outerLips: blend(a.outerLips, b.outerLips, t),
-                            innerLips: blend(a.innerLips, b.innerLips, t))
+                            innerLips: blend(a.innerLips, b.innerLips, t),
+                            leftEyeOutline: blend(a.leftEyeOutline, b.leftEyeOutline, t),
+                            rightEyeOutline: blend(a.rightEyeOutline, b.rightEyeOutline, t))
     }
 }

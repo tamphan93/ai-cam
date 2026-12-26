@@ -43,7 +43,7 @@ final class BeautyFilterEngine {
         if s.smoothing > 0.01 {
             image = smoothSkin(image, faces: faces, amount: s.smoothing)
         }
-        if !faces.isEmpty, s.lipstick > 0.01 || s.blush > 0.01 {
+        if !faces.isEmpty, s.lipstick > 0.01 || s.blush > 0.01 || s.eyeBright > 0.01 || s.teeth > 0.01 {
             image = makeup(image, faces: faces, settings: s)
         }
         if s.whitening > 0.01 {
@@ -182,6 +182,52 @@ final class BeautyFilterEngine {
             image = tinted.applyingFilter("CIBlendWithMask", parameters: [
                 kCIInputBackgroundImageKey: image,
                 kCIInputMaskImageKey: mask.colorMatrix(r: k, g: k, b: k),
+            ]).cropped(to: extent)
+        }
+
+        if s.eyeBright > 0.01 {
+            // Sáng mắt: tăng sáng + tương phản + nét trong vùng mắt
+            let k = CGFloat(s.eyeBright)
+            let bright = image
+                .applyingFilter("CIColorControls", parameters: [kCIInputBrightnessKey: 0.06 * k,
+                                                                 kCIInputContrastKey: 1 + 0.15 * k,
+                                                                 kCIInputSaturationKey: 1.0])
+                .applyingFilter("CISharpenLuminance", parameters: [kCIInputSharpnessKey: 0.6 * k])
+                .cropped(to: extent)
+            var mask = CIImage(color: .black).cropped(to: extent)
+            for face in faces {
+                let feather = max(face.bounds.width * 0.01, 1)
+                for outline in [face.leftEyeOutline, face.rightEyeOutline] {
+                    if let m = Self.polygonMask(outer: outline, inner: [], extent: extent, feather: feather) {
+                        mask = m.applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: mask])
+                    }
+                }
+            }
+            image = bright.applyingFilter("CIBlendWithMask", parameters: [
+                kCIInputBackgroundImageKey: image,
+                kCIInputMaskImageKey: mask.colorMatrix(r: k, g: k, b: k),
+            ]).cropped(to: extent)
+        }
+
+        if s.teeth > 0.01 {
+            // Trắng răng: giảm vàng (bão hoà) + tăng phơi sáng trong vùng miệng mở (môi trong)
+            let k = CGFloat(s.teeth)
+            let white = image
+                .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1 - 0.65 * k,
+                                                                 kCIInputBrightnessKey: 0.0,
+                                                                 kCIInputContrastKey: 1.0])
+                .applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: 0.45 * k])
+                .cropped(to: extent)
+            var mask = CIImage(color: .black).cropped(to: extent)
+            for face in faces {
+                let feather = max(face.bounds.width * 0.008, 1)
+                if let m = Self.polygonMask(outer: face.innerLips, inner: [], extent: extent, feather: feather) {
+                    mask = m.applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: mask])
+                }
+            }
+            image = white.applyingFilter("CIBlendWithMask", parameters: [
+                kCIInputBackgroundImageKey: image,
+                kCIInputMaskImageKey: mask.colorMatrix(r: 0.9 * k, g: 0.9 * k, b: 0.9 * k),
             ]).cropped(to: extent)
         }
 
