@@ -22,6 +22,11 @@ kèm tính năng **tự chọn ảnh từ video đã quay**.
 - Chế độ **Ảnh** (lưu thẳng vào thư viện Ảnh) và **Video** (quay video **đã làm đẹp** kèm âm thanh)
 - Thông số làm đẹp được nhớ giữa các lần mở app
 
+- **Mẫu làm đẹp**: 5 mẫu dựng sẵn (Tự nhiên, Ngọt ngào, Idol, Trong veo…) + lưu mẫu riêng
+- **Flash**: camera sau Tắt/Tự động/Bật (đèn pin khi quay), camera trước dùng màn hình làm đèn
+- **Bù sáng** sau khi chạm lấy nét, **lưới 1/3**
+- Tự giảm hiệu ứng nặng khi máy nóng; điểm mốc khuôn mặt được làm mượt để hiệu ứng không rung
+
 ### 🎞️ Chọn ảnh từ video
 Tự mở sau khi quay xong, hoặc bấm **"Ảnh từ video"** để chọn video có sẵn trong thư viện:
 - Thanh tua có **dải thumbnail**, kéo để tua **chính xác từng khung** (seek tolerance = 0)
@@ -33,10 +38,17 @@ Tự mở sau khi quay xong, hoặc bấm **"Ảnh từ video"** để chọn vi
   đề xuất ~6 khung tốt nhất (có điểm số); bấm ➕ để lấy luôn
 - Khay ảnh đã lấy: chạm vào để **làm đẹp tiếp** (trình sửa ảnh), **Lưu tất cả**, hoặc **Ghép ảnh**
 - **Ghép ảnh** kiểu photobooth: 7 bố cục (2 dọc/ngang, dải 3/4, lưới 4/6/9), màu nền, viền bo góc
+- **Nút ống ngắm**: tìm khung nét nhất trong ±0.5s quanh vị trí đang xem (chống mờ do rung tay)
+- **Tạo GIF** từ đoạn tối đa 6s (8/12/15 fps, boomerang), **cắt video** (tắt tiếng tuỳ chọn)
 - Lưu / chia sẻ video vừa quay
 
+### 🗂️ Thư viện trong app
+- Ảnh/video đã chụp lưu trong app, lưới 3 cột lọc Ảnh/Video
+- Mở lại video để chọn khung, mở ảnh để sửa tiếp; làm đẹp ảnh có sẵn trong ứng dụng Ảnh
+
 ### ✨ Trình sửa ảnh
-- Áp các hiệu ứng làm đẹp/bộ lọc lên ảnh tĩnh (khung lấy từ video hoặc ảnh từ thư viện, nút góc trên-trái)
+- Áp các hiệu ứng làm đẹp/bộ lọc lên ảnh tĩnh (khung lấy từ video hoặc ảnh từ thư viện)
+- **Chỉnh màu** (sáng, tương phản, bão hoà, nhiệt độ, viền tối), **cắt** (1:1, 3:4, 4:5, 9:16, 16:9) và **xoay**
 - Xem trước nhanh, lưu ở độ phân giải gốc; giữ ảnh để so sánh
 
 ## Yêu cầu
@@ -69,7 +81,13 @@ Mỗi lần push thay đổi trong `GlowCam/`, GitHub Actions (`.github/workflow
 `xcodegen` + `xcodebuild test` trên simulator macOS. Lỗi biên dịch / cảnh báo hiện thành annotation trên commit.
 
 Unit test (`GlowCam/Tests`): chấm điểm khung đẹp, hình học camera (cắt khung, quy đổi điểm chạm),
-mặt nạ môi, bố cục ghép ảnh, di chuyển dữ liệu cài đặt, định dạng thời gian.
+mặt nạ môi, bố cục ghép ảnh, GIF, cắt video, chỉnh màu/cắt/xoay, mẫu làm đẹp, thư viện,
+làm mượt điểm mốc khuôn mặt, di chuyển dữ liệu cài đặt, định dạng thời gian.
+
+## Phát hành
+- `Resources/PrivacyInfo.xcprivacy`: khai báo lý do dùng UserDefaults (CA92.1) và thời gian file (C617.1),
+  không thu thập dữ liệu, không tracking
+- Phiên bản 1.1 (build 2) trong `project.yml`
 
 ## Cấu trúc code
 ```
@@ -96,6 +114,8 @@ GlowCam/
     │   └── PickedMovie.swift        # nhập video từ thư viện Ảnh
     │   ├── FrameRanking.swift       # logic chọn khung đẹp / chụp liên tục (thuần, có test)
     ├── Collage/                     # bố cục + màn ghép ảnh
+    ├── Export/                      # GIF (encoder + màn tạo), cắt video, RangeSlider
+    ├── Gallery/                     # thư viện trong app (CaptureStore, lưới, xem ảnh)
     ├── Editor/PhotoEditorView.swift # làm đẹp ảnh tĩnh
     ├── Views/                       # CameraView, BeautyControlsView, SettingsView, MetalPreview
     └── Utils/                       # PhotoLibrary, AppPreferences, TempFiles, LockedBox, helpers
@@ -105,4 +125,5 @@ GlowCam/
 ## Gợi ý phát triển tiếp
 - Sticker / AR theo khuôn mặt
 - Quay 4K, xuất GIF / Live Photo từ đoạn video đã chọn
-- Lưu bộ thông số làm đẹp yêu thích (preset cá nhân)
+- Bản tiếng Anh (String Catalog)
+- Xuất Live Photo từ đoạn video

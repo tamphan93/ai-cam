@@ -24,6 +24,8 @@ struct CameraView: View {
     @State private var screenFlash = false
     @AppStorage(AppPreferences.Key.showGrid) private var showGrid = false
     @State private var showExposure = false
+    @AppStorage("glowcam.onboarded") private var onboarded = false
+    @State private var showOnboarding = false
     @State private var exposureHideTask: Task<Void, Never>?
 
     @Environment(\.scenePhase) private var scenePhase
@@ -128,7 +130,13 @@ struct CameraView: View {
                     .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 14))
             }
         }
-        .task { camera.start() }
+        .task {
+            if !onboarded { showOnboarding = true }
+            camera.start()
+        }
+        .fullScreenCover(isPresented: $showOnboarding, onDismiss: { onboarded = true }) {
+            OnboardingView()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, !isCoverPresented { camera.start() } else if phase == .background { camera.stop() }
         }
