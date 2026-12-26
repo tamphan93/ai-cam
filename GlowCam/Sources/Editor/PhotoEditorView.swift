@@ -99,6 +99,7 @@ struct PhotoEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var tab: EditorTab = .beauty
     @State private var param: ImageAdjustments.Param = .brightness
+    @State private var splitCompare = false
 
     enum EditorTab: String, CaseIterable { case beauty = "Làm đẹp", adjust = "Chỉnh màu", crop = "Cắt & xoay" }
 
@@ -124,13 +125,19 @@ struct PhotoEditorView: View {
             .padding()
 
             ZStack {
-                Image(uiImage: model.showOriginal ? model.original : (model.preview ?? model.original))
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .gesture(DragGesture(minimumDistance: 0)
-                        .onChanged { _ in model.showOriginal = true }
-                        .onEnded { _ in model.showOriginal = false })
+                if splitCompare, let after = model.preview,
+                   CompareSplitView.canCompare(model.original.size, after.size) {
+                    CompareSplitView(before: model.original, after: after)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    Image(uiImage: model.showOriginal ? model.original : (model.preview ?? model.original))
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .gesture(DragGesture(minimumDistance: 0)
+                            .onChanged { _ in model.showOriginal = true }
+                            .onEnded { _ in model.showOriginal = false })
+                }
 
                 VStack {
                     if let toast = model.toast {
@@ -139,13 +146,25 @@ struct PhotoEditorView: View {
                             .background(.black.opacity(0.75), in: Capsule())
                     }
                     Spacer()
-                    Text(model.showOriginal ? "Ảnh gốc" : "Giữ ảnh để so sánh")
-                        .font(.caption)
-                        .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(.black.opacity(0.5), in: Capsule())
+                    if !splitCompare {
+                        Text(model.showOriginal ? "Ảnh gốc" : "Giữ ảnh để so sánh")
+                            .font(.caption)
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(.black.opacity(0.5), in: Capsule())
+                    }
                 }
                 .padding(10)
                 .allowsHitTesting(false)
+            }
+            .overlay(alignment: .topTrailing) {
+                Button { withAnimation(.snappy) { splitCompare.toggle() } } label: {
+                    Image(systemName: splitCompare ? "rectangle.split.2x1.fill" : "rectangle.split.2x1")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(width: 36, height: 36)
+                        .background(.black.opacity(0.5), in: Circle())
+                }
+                .padding(10)
+                .accessibilityLabel("So sánh trước / sau")
             }
 
             Picker("Chế độ", selection: $tab) {

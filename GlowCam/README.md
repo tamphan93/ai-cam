@@ -13,13 +13,16 @@ kèm tính năng **tự chọn ảnh từ video đã quay**.
   - **Trắng da**, **Hồng hào**
   - **Gọn mặt** và **Mắt to**: biến dạng cục bộ theo điểm mốc khuôn mặt (Vision landmarks + Metal warp kernel)
   - **Son môi** (5 màu, mặt nạ theo viền môi), **Má hồng**, **Làm nét**
+  - **Xoá phông**: làm mờ nền bằng Vision person segmentation
+- **Sticker theo khuôn mặt**: vương miện, kính, tim, hoa, lấp lánh – bám theo độ nghiêng đầu
 - 9 **bộ lọc màu** (Tự nhiên, Hồng, Trong trẻo, Ấm, Lạnh, Hoài cổ, Phai, Đen trắng) + chỉnh cường độ
 - Giữ nút **so sánh** để xem ảnh gốc
 - Camera trước/sau; camera trước lật như gương
 - **Hẹn giờ** 3s / 10s, **tỉ lệ khung** 9:16 / 3:4 / 1:1 (áp cho cả ảnh và video)
 - **Chạm để lấy nét + đo sáng**, **pinch để zoom** 1x–5x
 - **Cài đặt**: quay 30/60 fps, nén HEVC, tự lưu video, lật ảnh camera trước
-- Chế độ **Ảnh** (lưu thẳng vào thư viện Ảnh) và **Video** (quay video **đã làm đẹp** kèm âm thanh)
+- Chế độ **Ảnh** (lưu thẳng vào thư viện Ảnh) và **Video** (quay video **đã làm đẹp** kèm âm thanh,
+  **tạm dừng / tiếp tục** – các đoạn được nối liền)
 - Thông số làm đẹp được nhớ giữa các lần mở app
 
 - **Mẫu làm đẹp**: 5 mẫu dựng sẵn (Tự nhiên, Ngọt ngào, Idol, Trong veo…) + lưu mẫu riêng
@@ -49,6 +52,7 @@ Tự mở sau khi quay xong, hoặc bấm **"Ảnh từ video"** để chọn vi
 ### ✨ Trình sửa ảnh
 - Áp các hiệu ứng làm đẹp/bộ lọc lên ảnh tĩnh (khung lấy từ video hoặc ảnh từ thư viện)
 - **Chỉnh màu** (sáng, tương phản, bão hoà, nhiệt độ, viền tối), **cắt** (1:1, 3:4, 4:5, 9:16, 16:9) và **xoay**
+- **So sánh trước/sau** bằng vạch chia kéo được
 - Xem trước nhanh, lưu ở độ phân giải gốc; giữ ảnh để so sánh
 
 ## Yêu cầu
@@ -82,12 +86,15 @@ Mỗi lần push thay đổi trong `GlowCam/`, GitHub Actions (`.github/workflow
 
 Unit test (`GlowCam/Tests`): chấm điểm khung đẹp, hình học camera (cắt khung, quy đổi điểm chạm),
 mặt nạ môi, bố cục ghép ảnh, GIF, cắt video, chỉnh màu/cắt/xoay, mẫu làm đẹp, thư viện,
-làm mượt điểm mốc khuôn mặt, di chuyển dữ liệu cài đặt, định dạng thời gian.
+làm mượt điểm mốc khuôn mặt, tạm dừng quay, xoá phông, sticker, di chuyển dữ liệu cài đặt, định dạng thời gian.
+
+Test tích hợp (`PipelineIntegrationTests`): ghi video thật bằng `VideoRecorder` trên simulator rồi chạy
+trích khung, gợi ý khung đẹp, tìm khung nét nhất, cắt video, mã hoá GIF, và ghi video có tạm dừng.
 
 ## Phát hành
 - `Resources/PrivacyInfo.xcprivacy`: khai báo lý do dùng UserDefaults (CA92.1) và thời gian file (C617.1),
   không thu thập dữ liệu, không tracking
-- Phiên bản 1.1 (build 2) trong `project.yml`
+- Phiên bản 1.2 (build 3) trong `project.yml`
 
 ## Cấu trúc code
 ```
