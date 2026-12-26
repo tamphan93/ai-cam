@@ -8,6 +8,7 @@ enum AppPreferences {
         static let useHEVC = "glowcam.useHEVC"
         static let autoSaveVideo = "glowcam.autoSaveVideo"
         static let mirrorFrontPhoto = "glowcam.mirrorFrontPhoto"
+        static let showGrid = "glowcam.showGrid"
     }
 
     static func register() {

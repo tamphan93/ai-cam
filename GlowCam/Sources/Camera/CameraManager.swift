@@ -44,6 +44,7 @@ final class CameraManager: NSObject {
     }
 
     var zoomFactor: CGFloat = 1
+    var exposureBias: Float = 0          // EV, -2...2
     var focusPoint: CGPoint?          // vị trí chạm (toạ độ view) để vẽ khung lấy nét
 
     /// Giữ nút "so sánh" để xem ảnh gốc.
@@ -228,7 +229,7 @@ final class CameraManager: NSObject {
             self.currentPosition = newPosition
             self.applyFrameRate()
             self.updateConnections()
-            DispatchQueue.main.async { self.zoomFactor = 1; self.focusPoint = nil }
+            DispatchQueue.main.async { self.zoomFactor = 1; self.focusPoint = nil; self.exposureBias = 0 }
             self.session.commitConfiguration()
         }
     }
@@ -249,8 +250,20 @@ final class CameraManager: NSObject {
         }
     }
 
+    /// Bù sáng (EV) sau khi chạm lấy nét.
+    func setExposureBias(_ ev: Float) {
+        exposureBias = ev
+        sessionQueue.async {
+            guard let device = self.videoInput?.device, (try? device.lockForConfiguration()) != nil else { return }
+            let v = min(max(ev, max(device.minExposureTargetBias, -2)), min(device.maxExposureTargetBias, 2))
+            device.setExposureTargetBias(v, completionHandler: nil)
+            device.unlockForConfiguration()
+        }
+    }
+
     @objc private func subjectAreaChanged() {
         DispatchQueue.main.async { self.focusPoint = nil }
+        setExposureBias(0)
         sessionQueue.async {
             self.configureFocus(at: CGPoint(x: 0.5, y: 0.5), mode: .continuousAutoFocus,
                                 exposure: .continuousAutoExposure, monitorChanges: false)

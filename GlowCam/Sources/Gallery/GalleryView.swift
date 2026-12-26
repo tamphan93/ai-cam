@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// Lưới ảnh/video đã chụp trong app.
@@ -7,6 +8,8 @@ struct GalleryView: View {
     @State private var openedVideo: VideoItem?
     @State private var openedPhoto: CaptureItem?
     @State private var filter: Filter = .all
+    @State private var photoPick: PhotosPickerItem?
+    @State private var editingImage: ImageItem?
     @Environment(\.dismiss) private var dismiss
 
     enum Filter: String, CaseIterable { case all = "Tất cả", photo = "Ảnh", video = "Video" }
@@ -24,7 +27,7 @@ struct GalleryView: View {
             Group {
                 if shown.isEmpty {
                     ContentUnavailableView("Chưa có gì", systemImage: "photo.on.rectangle.angled",
-                                           description: Text("Ảnh và video chụp bằng GlowCam sẽ hiện ở đây."))
+                                           description: Text("Ảnh và video chụp bằng GlowCam sẽ hiện ở đây. Bấm biểu tượng ở góc trên để làm đẹp ảnh có sẵn trong ứng dụng Ảnh."))
                 } else {
                     ScrollView {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
@@ -46,6 +49,12 @@ struct GalleryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button("Đóng") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    PhotosPicker(selection: $photoPick, matching: .images) {
+                        Image(systemName: "photo.badge.plus")
+                    }
+                    .accessibilityLabel("Sửa ảnh từ ứng dụng Ảnh")
+                }
                 ToolbarItem(placement: .principal) {
                     Picker("Lọc", selection: $filter) {
                         ForEach(Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -58,6 +67,16 @@ struct GalleryView: View {
         .preferredColorScheme(.dark)
         .fullScreenCover(item: $openedVideo) { FramePickerView(item: $0) }
         .fullScreenCover(item: $openedPhoto) { CapturedPhotoView(item: $0) }
+        .fullScreenCover(item: $editingImage) { PhotoEditorView(image: $0.image, initialSettings: .default) }
+        .onChange(of: photoPick) { _, item in
+            guard let item else { return }
+            Task {
+                defer { photoPick = nil }
+                if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
+                    editingImage = ImageItem(image: image)
+                }
+            }
+        }
     }
 
     private func open(_ item: CaptureItem) {

@@ -9,9 +9,7 @@ struct CameraView: View {
     @State private var shutterFlash = false
 
     @State private var videoPick: PhotosPickerItem?
-    @State private var photoPick: PhotosPickerItem?
     @State private var importedVideo: VideoItem?
-    @State private var editingImage: ImageItem?
     @State private var showGallery = false
     @State private var store = CaptureStore.shared
     @State private var latestThumb: UIImage?
@@ -24,6 +22,9 @@ struct CameraView: View {
     @State private var showSettings = false
     @AppStorage("glowcam.flash") private var flash: FlashMode = .off
     @State private var screenFlash = false
+    @AppStorage(AppPreferences.Key.showGrid) private var showGrid = false
+    @State private var showExposure = false
+    @State private var exposureHideTask: Task<Void, Never>?
 
     @Environment(\.scenePhase) private var scenePhase
 
@@ -43,6 +44,14 @@ struct CameraView: View {
                     .gesture(MagnifyGesture()
                         .onChanged { value in camera.setZoom(zoomBase * value.magnification) }
                         .onEnded { _ in zoomBase = camera.zoomFactor })
+                    .overlay {
+                        if showGrid {
+                            GridOverlay(rect: PreviewGeometry.displayRect(
+                                imageSize: camera.aspect.cropRect(for: CGRect(x: 0, y: 0, width: 1080, height: 1920)).size,
+                                viewSize: geo.size, fill: camera.aspect == .full))
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .overlay {
                         if focusVisible, let p = camera.focusPoint {
                             RoundedRectangle(cornerRadius: 4)
@@ -75,6 +84,23 @@ struct CameraView: View {
                 if showBeauty {
                     BeautyControlsView(settings: $camera.settings)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                if showExposure {
+                    HStack(spacing: 8) {
+                        Image(systemName: "sun.min").font(.caption)
+                        Slider(value: Binding(get: { Double(camera.exposureBias) },
+                                              set: { camera.setExposureBias(Float($0)); scheduleExposureHide() }),
+                               in: -2...2)
+                            .tint(.yellow)
+                        Image(systemName: "sun.max.fill").font(.caption)
+                        Text(String(format: "%+.1f", camera.exposureBias))
+                            .font(.caption.monospacedDigit()).frame(width: 34)
+                    }
+                    .foregroundStyle(.yellow)
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+                    .background(.black.opacity(0.45), in: Capsule())
+                    .padding(.horizontal, 40)
+                    .transition(.opacity)
                 }
                 if camera.zoomFactor > 1.01 {
                     Button { camera.setZoom(1); zoomBase = 1 } label: {
@@ -115,8 +141,9 @@ struct CameraView: View {
             withAnimation(.easeOut(duration: 0.25)) { shutterFlash = false }
         }
         .onChange(of: camera.focusPoint) { _, p in
-            guard p != nil else { focusVisible = false; return }
-            withAnimation(.snappy) { focusVisible = true }
+            guard p != nil else { focusVisible = false; withAnimation { showExposure = false }; return }
+            withAnimation(.snappy) { focusVisible = true; showExposure = true }
+            scheduleExposureHide()
             Task {
                 try? await Task.sleep(for: .seconds(1.2))
                 withAnimation(.easeOut) { focusVisible = false }
@@ -124,15 +151,11 @@ struct CameraView: View {
         }
         .onChange(of: camera.position) { _, _ in zoomBase = 1 }
         .onChange(of: videoPick) { _, item in loadVideo(item) }
-        .onChange(of: photoPick) { _, item in loadPhoto(item) }
         .fullScreenCover(item: $camera.recordedVideo) { item in
             FramePickerView(item: item)
         }
         .fullScreenCover(item: $importedVideo) { item in
             FramePickerView(item: item)
-        }
-        .fullScreenCover(item: $editingImage) { item in
-            PhotoEditorView(image: item.image, initialSettings: .default)
         }
         .sheet(isPresented: $showSettings, onDismiss: { camera.applyPreferences() }) {
             SettingsView()
@@ -157,7 +180,7 @@ struct CameraView: View {
     }
 
     private var isCoverPresented: Bool {
-        camera.recordedVideo != nil || importedVideo != nil || editingImage != nil
+        camera.recordedVideo != nil || importedVideo != nil || showGallery
     }
 
     // MARK: - Thanh trên
@@ -167,11 +190,6 @@ struct CameraView: View {
             Button { showSettings = true } label: { circleIcon("gearshape") }
                 .disabled(camera.isRecording)
                 .accessibilityLabel("Cài đặt")
-
-            PhotosPicker(selection: $photoPick, matching: .images) {
-                circleIcon("photo.on.rectangle")
-            }
-            .accessibilityLabel("Sửa ảnh từ thư viện")
 
             Button { camera.aspect = camera.aspect.next } label: {
                 Text(camera.aspect.rawValue)
@@ -311,6 +329,14 @@ struct CameraView: View {
         .accessibilityLabel(mode == .photo ? "Chụp ảnh" : (camera.isRecording ? "Dừng quay" : "Quay video"))
     }
 
+    private func scheduleExposureHide() {
+        exposureHideTask?.cancel()
+        exposureHideTask = Task {
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { withAnimation { showExposure = false } }
+        }
+    }
+
     /// Nút chụp: hẹn giờ (bấm lần nữa để huỷ), chụp ảnh, bắt đầu/dừng quay.
     private func shutterTapped() {
         if let task = timerTask {
@@ -403,15 +429,21 @@ struct CameraView: View {
             }
         }
     }
+}
 
-    private func loadPhoto(_ item: PhotosPickerItem?) {
-        guard let item else { return }
-        Task {
-            defer { photoPick = nil }
-            if let data = try? await item.loadTransferable(type: Data.self),
-               let image = UIImage(data: data) {
-                editingImage = ImageItem(image: image)
+/// Lưới 1/3 phủ lên vùng ảnh hiển thị.
+struct GridOverlay: View {
+    let rect: CGRect
+
+    var body: some View {
+        Path { p in
+            for i in 1...2 {
+                let x = rect.minX + rect.width * CGFloat(i) / 3
+                let y = rect.minY + rect.height * CGFloat(i) / 3
+                p.move(to: CGPoint(x: x, y: rect.minY)); p.addLine(to: CGPoint(x: x, y: rect.maxY))
+                p.move(to: CGPoint(x: rect.minX, y: y)); p.addLine(to: CGPoint(x: rect.maxX, y: y))
             }
         }
+        .stroke(.white.opacity(0.45), lineWidth: 0.7)
     }
 }

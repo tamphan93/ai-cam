@@ -6,6 +6,7 @@ struct SettingsView: View {
     @AppStorage(AppPreferences.Key.useHEVC) private var useHEVC = false
     @AppStorage(AppPreferences.Key.autoSaveVideo) private var autoSave = false
     @AppStorage(AppPreferences.Key.mirrorFrontPhoto) private var mirrorFront = true
+    @AppStorage(AppPreferences.Key.showGrid) private var showGrid = false
     @Environment(\.dismiss) private var dismiss
     @State private var store = CaptureStore.shared
     @State private var confirmClear = false
@@ -28,6 +29,7 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Lưu ảnh camera trước như gương", isOn: $mirrorFront)
+                    Toggle("Hiện lưới căn khung (1/3)", isOn: $showGrid)
                 } header: {
                     Text("Ảnh chụp")
                 } footer: {
