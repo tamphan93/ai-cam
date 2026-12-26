@@ -62,9 +62,11 @@ final class BeautyFilterEngine {
     }
 
     /// Ảnh tĩnh: tự dò mặt rồi áp hiệu ứng, trả về UIImage.
-    func render(_ image: CIImage, settings: BeautySettings, faces: [FaceGeometry]? = nil) -> UIImage? {
+    func render(_ image: CIImage, settings: BeautySettings, faces: [FaceGeometry]? = nil,
+                adjustments: ImageAdjustments = ImageAdjustments()) -> UIImage? {
         let f = faces ?? FaceDetector.detect(in: image)
-        let output = apply(to: image, settings: settings, faces: f)
+        var output = apply(to: image, settings: settings, faces: f)
+        if !adjustments.isIdentity { output = adjustments.apply(to: output) }
         guard let cg = context.createCGImage(output, from: output.extent) else { return nil }
         return UIImage(cgImage: cg)
     }

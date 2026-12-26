@@ -25,13 +25,7 @@ enum AspectRatio: String, CaseIterable, Identifiable, Codable {
     /// Vùng cắt chính giữa trong `extent` (toạ độ Core Image), số nguyên pixel chẵn để encoder dễ chịu.
     func cropRect(for extent: CGRect) -> CGRect {
         guard let ratio else { return extent }
-        var w = extent.width, h = extent.height
-        if w / h > ratio { w = h * ratio } else { h = w / ratio }
-        w = (w / 2).rounded(.down) * 2
-        h = (h / 2).rounded(.down) * 2
-        return CGRect(x: (extent.midX - w / 2).rounded(.down),
-                      y: (extent.midY - h / 2).rounded(.down),
-                      width: w, height: h)
+        return CropMath.centered(in: extent, ratio: ratio)
     }
 }
 

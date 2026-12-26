@@ -6,6 +6,7 @@ import SwiftUI
 @Observable
 final class PhotoEditorModel {
     var settings: BeautySettings
+    var adjustments = ImageAdjustments()
     var preview: UIImage?
     var showOriginal = false
     var isSaving = false
@@ -43,11 +44,12 @@ final class PhotoEditorModel {
         guard let previewImage, let faces = previewFaces else { return }
         renderTask?.cancel()
         let s = settings
+        let adj = adjustments
         renderTask = Task {
             try? await Task.sleep(for: .milliseconds(40))   // gom các lần kéo slider
             if Task.isCancelled { return }
             let image = await Task.detached(priority: .userInitiated) {
-                BeautyFilterEngine.shared.render(previewImage, settings: s, faces: faces)
+                BeautyFilterEngine.shared.render(previewImage, settings: s, faces: faces, adjustments: adj)
             }.value
             if !Task.isCancelled { preview = image }
         }
@@ -58,8 +60,9 @@ final class PhotoEditorModel {
         isSaving = true
         defer { isSaving = false }
         let s = settings
+        let adj = adjustments
         let result = await Task.detached(priority: .userInitiated) {
-            BeautyFilterEngine.shared.render(fullImage, settings: s)
+            BeautyFilterEngine.shared.render(fullImage, settings: s, adjustments: adj)
         }.value
         guard let result else { return }
         do {
@@ -85,6 +88,10 @@ struct PhotoEditorView: View {
     @State private var model: PhotoEditorModel
     private let resetValue: BeautySettings
     @Environment(\.dismiss) private var dismiss
+    @State private var tab: EditorTab = .beauty
+    @State private var param: ImageAdjustments.Param = .brightness
+
+    enum EditorTab: String, CaseIterable { case beauty = "Làm đẹp", adjust = "Chỉnh màu", crop = "Cắt & xoay" }
 
     init(image: UIImage, initialSettings: BeautySettings) {
         resetValue = initialSettings
@@ -132,12 +139,112 @@ struct PhotoEditorView: View {
                 .allowsHitTesting(false)
             }
 
-            BeautyControlsView(settings: $model.settings, resetValue: resetValue)
-                .padding(.vertical, 10)
+            Picker("Chế độ", selection: $tab) {
+                ForEach(EditorTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+            .padding(.top, 8)
+
+            Group {
+                switch tab {
+                case .beauty:
+                    BeautyControlsView(settings: $model.settings, resetValue: resetValue)
+                case .adjust:
+                    adjustPanel
+                case .crop:
+                    cropPanel
+                }
+            }
+            .frame(minHeight: 170)
+            .padding(.vertical, 10)
         }
         .background(.black)
         .foregroundStyle(.white)
         .task { model.start() }
         .onChange(of: model.settings) { _, _ in model.scheduleRender() }
+        .onChange(of: model.adjustments) { _, _ in model.scheduleRender() }
+    }
+
+    // MARK: Chỉnh màu
+
+    private var adjustPanel: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 10) {
+                Text(param.rawValue).font(.caption.weight(.semibold)).frame(width: 74, alignment: .leading)
+                Slider(value: Binding(get: { model.adjustments[param] }, set: { model.adjustments[param] = $0 }),
+                       in: param.range)
+                Text("\(Int(model.adjustments[param] * 100))").font(.caption.monospacedDigit()).frame(width: 34)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 18) {
+                    ForEach(ImageAdjustments.Param.allCases) { p in
+                        Button { param = p } label: {
+                            VStack(spacing: 6) {
+                                Image(systemName: p.icon).font(.system(size: 20))
+                                    .frame(width: 46, height: 46)
+                                    .background(param == p ? Color.accentColor : .white.opacity(0.15), in: Circle())
+                                    .overlay(alignment: .topTrailing) {
+                                        if model.adjustments[p] != 0 {
+                                            Circle().fill(Color.accentColor).frame(width: 8, height: 8)
+                                        }
+                                    }
+                                Text(p.rawValue).font(.caption2)
+                            }
+                            .foregroundStyle(.white)
+                        }
+                    }
+                    Button {
+                        let keep = (model.adjustments.quarterTurns, model.adjustments.crop)
+                        model.adjustments = ImageAdjustments(quarterTurns: keep.0, crop: keep.1)
+                    } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: "arrow.counterclockwise").font(.system(size: 18))
+                                .frame(width: 46, height: 46)
+                                .background(.white.opacity(0.08), in: Circle())
+                            Text("Đặt lại").font(.caption2)
+                        }
+                        .foregroundStyle(.white.opacity(0.8))
+                    }
+                }
+                .padding(.horizontal, 4)
+            }
+        }
+        .padding(16)
+        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(.horizontal, 10)
+    }
+
+    // MARK: Cắt & xoay
+
+    private var cropPanel: some View {
+        VStack(spacing: 16) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(EditorCrop.allCases) { c in
+                        Button { model.adjustments.crop = c } label: {
+                            Text(c.rawValue).font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .background(model.adjustments.crop == c ? Color.accentColor : .white.opacity(0.12),
+                                            in: Capsule())
+                                .foregroundStyle(.white)
+                        }
+                    }
+                }
+                .padding(.horizontal, 4)
+            }
+            HStack(spacing: 30) {
+                Button { model.adjustments.rotate(clockwise: false) } label: {
+                    Label("Xoay trái", systemImage: "rotate.left")
+                }
+                Button { model.adjustments.rotate(clockwise: true) } label: {
+                    Label("Xoay phải", systemImage: "rotate.right")
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+        }
+        .padding(16)
+        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(.horizontal, 10)
     }
 }

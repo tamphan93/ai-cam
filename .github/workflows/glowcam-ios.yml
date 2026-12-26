@@ -10,6 +10,11 @@ on:
       - "GlowCam/**"
   workflow_dispatch:
 
+# Chỉ build commit mới nhất của mỗi nhánh (huỷ lần chạy cũ đang chờ)
+concurrency:
+  group: glowcam-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     runs-on: macos-15
