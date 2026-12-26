@@ -62,6 +62,8 @@ final class BeautyFilterEngine {
             ]).cropped(to: extent)
         }
         image = s.filter.apply(to: image, intensity: s.filterIntensity)
+        // Sticker vẽ sau bộ lọc để giữ màu gốc của sticker
+        image = StickerRenderer.shared.overlay(s.sticker, faces: faces, on: image.cropped(to: extent))
         return image.cropped(to: extent)
     }
 

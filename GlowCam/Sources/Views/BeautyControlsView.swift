@@ -11,11 +11,11 @@ struct BeautyControlsView: View {
     @State private var naming = false
     @State private var newName = ""
 
-    enum Tab: String, CaseIterable { case presets = "Mẫu", beauty = "Làm đẹp", filter = "Bộ lọc" }
+    enum Tab: String, CaseIterable { case presets = "Mẫu", beauty = "Làm đẹp", filter = "Bộ lọc", sticker = "Sticker" }
 
     var body: some View {
         VStack(spacing: 14) {
-            if tab != .presets { sliderRow }
+            if tab == .beauty || tab == .filter { sliderRow }
 
             if tab == .beauty, selected == .lipstick {
                 lipColorRow
@@ -31,12 +31,14 @@ struct BeautyControlsView: View {
                         ForEach(BeautyFeature.allCases) { featureButton($0) }
                     case .filter:
                         ForEach(FilterPreset.allCases) { filterButton($0) }
+                    case .sticker:
+                        ForEach(StickerKind.allCases) { stickerButton($0) }
                     }
                 }
                 .padding(.horizontal, 4)
             }
 
-            HStack(spacing: 22) {
+            HStack(spacing: 18) {
                 ForEach(Tab.allCases, id: \.self) { t in
                     Button(t.rawValue) { withAnimation(.snappy) { tab = t } }
                         .font(.subheadline.weight(tab == t ? .bold : .regular))
@@ -46,10 +48,11 @@ struct BeautyControlsView: View {
                 Button {
                     settings = resetValue
                 } label: {
-                    Label("Đặt lại", systemImage: "arrow.counterclockwise")
-                        .font(.caption)
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.subheadline)
                 }
                 .foregroundStyle(.white.opacity(0.8))
+                .accessibilityLabel("Đặt lại")
             }
         }
         .padding(16)
@@ -91,6 +94,24 @@ struct BeautyControlsView: View {
                 Button(role: .destructive) { store.delete(preset) } label: {
                     Label("Xoá mẫu", systemImage: "trash")
                 }
+            }
+        }
+    }
+
+    private func stickerButton(_ kind: StickerKind) -> some View {
+        let isOn = settings.sticker == kind
+        return Button {
+            settings.sticker = kind
+            UISelectionFeedbackGenerator().selectionChanged()
+        } label: {
+            VStack(spacing: 6) {
+                Text(kind.preview)
+                    .font(.system(size: 26))
+                    .frame(width: 48, height: 48)
+                    .background(.white.opacity(isOn ? 0.25 : 0.1), in: Circle())
+                    .overlay(Circle().stroke(isOn ? Color.accentColor : .clear, lineWidth: 3))
+                Text(kind.title).font(.caption2)
+                    .foregroundStyle(isOn ? Color.accentColor : .white)
             }
         }
     }

@@ -46,6 +46,7 @@ struct BeautySettings: Equatable, Codable {
     var blush: Double = 0
     var sharpen: Double = 0
     var bokeh: Double = 0
+    var sticker: StickerKind = .none
     var filter: FilterPreset = .none
     var filterIntensity: Double = 0.8
 
@@ -55,7 +56,7 @@ struct BeautySettings: Equatable, Codable {
     /// Tắt hết – dùng cho trình sửa ảnh (khung hình từ video đã làm đẹp sẵn).
     static let off = BeautySettings(smoothing: 0, whitening: 0, rosy: 0, slim: 0, bigEyes: 0,
                                     lipstick: 0, lipColor: .rose, blush: 0, sharpen: 0, bokeh: 0,
-                                    filter: .none, filterIntensity: 0.8)
+                                    sticker: .none, filter: .none, filterIntensity: 0.8)
 
     subscript(feature: BeautyFeature) -> Double {
         get {
@@ -105,7 +106,7 @@ struct BeautySettings: Equatable, Codable {
 // Giải mã chịu lỗi: bản lưu cũ thiếu khoá mới vẫn đọc được (khoá thiếu lấy giá trị mặc định).
 extension BeautySettings {
     private enum CodingKeys: String, CodingKey {
-        case smoothing, whitening, rosy, slim, bigEyes, lipstick, lipColor, blush, sharpen, bokeh, filter, filterIntensity
+        case smoothing, whitening, rosy, slim, bigEyes, lipstick, lipColor, blush, sharpen, bokeh, sticker, filter, filterIntensity
     }
 
     init(from decoder: Decoder) throws {
@@ -122,6 +123,7 @@ extension BeautySettings {
             blush: try c.decodeIfPresent(Double.self, forKey: .blush) ?? d.blush,
             sharpen: try c.decodeIfPresent(Double.self, forKey: .sharpen) ?? d.sharpen,
             bokeh: try c.decodeIfPresent(Double.self, forKey: .bokeh) ?? d.bokeh,
+            sticker: (try? c.decodeIfPresent(StickerKind.self, forKey: .sticker)) ?? d.sticker,
             filter: (try? c.decodeIfPresent(FilterPreset.self, forKey: .filter)) ?? d.filter,
             filterIntensity: try c.decodeIfPresent(Double.self, forKey: .filterIntensity) ?? d.filterIntensity
         )
