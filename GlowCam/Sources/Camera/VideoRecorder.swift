@@ -65,6 +65,9 @@ final class VideoRecorder {
         }
     }
 
+    /// Encoder sẵn sàng nhận khung (dùng trong test để không rơi khung).
+    var isReadyForVideo: Bool { videoInput.isReadyForMoreMediaData }
+
     func appendVideo(_ image: CIImage, at time: CMTime) {
         guard !finishing else { return }
         if !sessionStarted {
