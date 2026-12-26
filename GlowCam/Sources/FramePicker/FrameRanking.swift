@@ -66,6 +66,18 @@ enum FrameRanking {
         return (0..<count).map { min(s + Double($0) * step, duration) }
     }
 
+    /// Mốc thời gian quanh `center` trong ±`window` giây, theo từng khung hình
+    /// (giãn ra nếu vượt `maxSamples`), giới hạn trong [0, duration].
+    static func windowTimes(center: Double, window: Double, frameRate: Double,
+                            duration: Double, maxSamples: Int = 31) -> [Double] {
+        guard frameRate > 0, duration > 0, maxSamples > 0 else { return [] }
+        let lo = max(0, center - window), hi = min(duration, center + window)
+        guard hi > lo else { return [min(max(center, 0), duration)] }
+        let frames = Int(((hi - lo) * frameRate).rounded(.down)) + 1
+        let stride = max(1, Int((Double(frames) / Double(maxSamples)).rounded(.up)))
+        return Swift.stride(from: 0, to: frames, by: stride).map { lo + Double($0) / frameRate }
+    }
+
     /// Các mốc thời gian chia đều (lấy giữa mỗi đoạn).
     static func evenlySpacedTimes(duration: Double, count: Int) -> [Double] {
         guard duration > 0, count > 0 else { return [] }

@@ -95,8 +95,29 @@ enum FrameExtractor {
         }
     }
 
+    /// Tìm khung đẹp/nét nhất trong ±`window` giây quanh `center` (chống khung mờ do rung tay).
+    static func bestNearby(url: URL, center: Double, window: Double = 0.5,
+                           frameRate: Double, duration: Double) async -> Double? {
+        let times = FrameRanking.windowTimes(center: center, window: window, frameRate: frameRate, duration: duration)
+        guard !times.isEmpty else { return nil }
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 540, height: 540)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let context = CIContext(options: [.cacheIntermediates: false])
+        var samples: [FrameRanking.Sample] = []
+        for t in times {
+            if Task.isCancelled { return nil }
+            guard let r = try? await generator.image(at: CMTime(seconds: t, preferredTimescale: 600)) else { continue }
+            samples.append(.init(time: r.actualTime.seconds, faceQuality: faceQuality(r.image),
+                                 sharpness: sharpness(r.image, context: context)))
+        }
+        return FrameRanking.select(samples, maxResults: 1, minGap: 0).first?.time
+    }
+
     /// Điểm chất lượng khuôn mặt tốt nhất trong khung (nil nếu không có mặt).
-    private static func faceQuality(_ image: CGImage) -> Double? {
+    static func faceQuality(_ image: CGImage) -> Double? {
         let request = VNDetectFaceCaptureQualityRequest()
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         try? handler.perform([request])
@@ -105,7 +126,7 @@ enum FrameExtractor {
     }
 
     /// Độ nét: trung bình cường độ cạnh (ảnh mờ do rung tay → điểm thấp).
-    private static func sharpness(_ image: CGImage, context: CIContext) -> Double {
+    static func sharpness(_ image: CGImage, context: CIContext) -> Double {
         let ci = CIImage(cgImage: image)
         let avg = ci
             .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0])

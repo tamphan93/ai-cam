@@ -27,6 +27,7 @@ final class FramePickerModel {
     var analyzeProgress: Double = 0
     var isCapturing = false
     var batchProgress: Double?          // đang tách nhiều khung
+    var isSearchingSharp = false
     var toast: String?
 
     @ObservationIgnored private var timeObserver: Any?
@@ -110,6 +111,23 @@ final class FramePickerModel {
     func capture(at time: Double) async {
         seek(to: time)
         await captureCurrentFrame()
+    }
+
+    /// Nhảy tới khung nét / mặt đẹp nhất trong ±0.5s quanh vị trí hiện tại.
+    func snapToSharpest() async {
+        guard !isSearchingSharp else { return }
+        if isPlaying { togglePlay() }
+        isSearchingSharp = true
+        defer { isSearchingSharp = false }
+        let url = self.url, center = currentTime, fps = frameRate, d = duration
+        let best = await Task.detached(priority: .userInitiated) {
+            await FrameExtractor.bestNearby(url: url, center: center, frameRate: fps, duration: d)
+        }.value
+        guard let best else { showToast("Không tìm được khung tốt hơn"); return }
+        seek(to: best)
+        let delta = best - center
+        showToast(abs(delta) < 0.5 / fps ? "Khung hiện tại đã nét nhất"
+                                         : String(format: "Đã chuyển tới khung nét nhất (%+.2fs)", delta))
     }
 
     /// Tách `count` khung chia đều cả video.

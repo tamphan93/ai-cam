@@ -195,6 +195,16 @@ struct FramePickerView: View {
 
             Spacer()
 
+            Button { Task { await model.snapToSharpest() } } label: {
+                if model.isSearchingSharp {
+                    ProgressView().tint(.white).frame(width: 30)
+                } else {
+                    Image(systemName: "scope").font(.title2)
+                }
+            }
+            .disabled(model.isSearchingSharp)
+            .accessibilityLabel("Tìm khung nét nhất gần đây")
+
             Menu {
                 Section("Chụp liên tục từ vị trí này") {
                     Button("10 khung liên tiếp") { Task { await model.extractBurst(count: 10, stride: 1) } }

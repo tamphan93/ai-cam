@@ -49,3 +49,24 @@ final class FrameRankingTests: XCTestCase {
         XCTAssertTrue(FrameRanking.evenlySpacedTimes(duration: 0, count: 4).isEmpty)
     }
 }
+
+final class WindowTimesTests: XCTestCase {
+    func testEveryFrameInWindow() {
+        let t = FrameRanking.windowTimes(center: 5, window: 0.5, frameRate: 10, duration: 10, maxSamples: 100)
+        XCTAssertEqual(t.count, 11)
+        XCTAssertEqual(t.first!, 4.5, accuracy: 1e-9)
+        XCTAssertEqual(t.last!, 5.5, accuracy: 1e-9)
+    }
+
+    func testStrideWhenTooManyFrames() {
+        let t = FrameRanking.windowTimes(center: 5, window: 0.5, frameRate: 60, duration: 10, maxSamples: 31)
+        XCTAssertLessThanOrEqual(t.count, 31)
+        XCTAssertGreaterThan(t.count, 15)
+    }
+
+    func testClampsAtStart() {
+        let t = FrameRanking.windowTimes(center: 0.1, window: 0.5, frameRate: 10, duration: 10)
+        XCTAssertEqual(t.first, 0)
+        XCTAssertTrue(t.allSatisfy { $0 >= 0 && $0 <= 0.6 + 1e-9 })
+    }
+}
