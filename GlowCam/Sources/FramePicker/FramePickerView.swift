@@ -9,6 +9,8 @@ struct FramePickerView: View {
     @State private var editing: PickedFrame?
     @State private var showCollage = false
     @State private var showGIF = false
+    @State private var showTrim = false
+    @State private var clip: VideoItem?
     @Environment(\.dismiss) private var dismiss
 
     init(item: VideoItem) {
@@ -47,6 +49,18 @@ struct FramePickerView: View {
         .foregroundStyle(.white)
         .task { await model.load() }
         .onDisappear { model.teardown() }
+        .fullScreenCover(isPresented: $showTrim) {
+            TrimView(url: item.url, duration: model.duration, thumbnails: model.thumbnails) { url in
+                // Mở màn chọn ảnh mới cho đoạn đã cắt sau khi màn cắt đóng
+                Task {
+                    try? await Task.sleep(for: .milliseconds(450))
+                    clip = VideoItem(url: url, isFreshRecording: item.isFreshRecording)
+                }
+            }
+        }
+        .fullScreenCover(item: $clip) { c in
+            FramePickerView(item: c)
+        }
         .fullScreenCover(isPresented: $showGIF) {
             GIFMakerView(url: item.url, duration: model.duration, currentTime: model.currentTime,
                          thumbnails: model.thumbnails)
@@ -75,6 +89,9 @@ struct FramePickerView: View {
                     Button { Task { await model.saveVideo() } } label: {
                         Label("Lưu video vào Ảnh", systemImage: "square.and.arrow.down")
                     }
+                }
+                Button { model.player.pause(); showTrim = true } label: {
+                    Label("Cắt video", systemImage: "scissors")
                 }
                 Button { model.player.pause(); showGIF = true } label: {
                     Label("Tạo GIF từ đoạn video", systemImage: "photo.stack")
