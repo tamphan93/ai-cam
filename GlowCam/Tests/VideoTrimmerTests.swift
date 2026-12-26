@@ -9,6 +9,13 @@ final class VideoTrimmerTests: XCTestCase {
         XCTAssertEqual(r.end.seconds, 10, accuracy: 0.01)
     }
 
+    func testOutputDuration() {
+        let r = VideoTrimmer.timeRange(start: 1, end: 3, duration: 10)
+        XCTAssertEqual(VideoTrimmer.outputDuration(r, speed: 0.5), 4, accuracy: 0.01)
+        XCTAssertEqual(VideoTrimmer.outputDuration(r, speed: 2), 1, accuracy: 0.01)
+        XCTAssertTrue(VideoTrimmer.speeds.contains(1))
+    }
+
     func testTimeRangeEnforcesMinimumLength() {
         let r = VideoTrimmer.timeRange(start: 5, end: 5, duration: 10)
         XCTAssertEqual(r.duration.seconds, 0.3, accuracy: 0.01)

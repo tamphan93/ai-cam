@@ -72,6 +72,14 @@ final class PipelineIntegrationTests: XCTestCase {
         let trimmedDuration = try await AVURLAsset(url: trimmed).load(.duration).seconds
         XCTAssertEqual(trimmedDuration, 0.8, accuracy: 0.1)
 
+        // 6b. Quay chậm 0.5x: đoạn 0.8s → 1.6s; tua nhanh 2x → 0.4s
+        let slow = try await VideoTrimmer.trim(url: url, start: 0.2, end: 1.0, mute: true, speed: 0.5)
+        defer { try? FileManager.default.removeItem(at: slow) }
+        XCTAssertEqual(try await AVURLAsset(url: slow).load(.duration).seconds, 1.6, accuracy: 0.15)
+        let fast = try await VideoTrimmer.trim(url: url, start: 0.2, end: 1.0, mute: true, speed: 2)
+        defer { try? FileManager.default.removeItem(at: fast) }
+        XCTAssertEqual(try await AVURLAsset(url: fast).load(.duration).seconds, 0.4, accuracy: 0.1)
+
         // 7. GIF từ các khung đã tách
         let cgFrames = frames.compactMap { $0.0.cgImage }
         let gif = try XCTUnwrap(GIFEncoder.encode(cgFrames, frameDelay: 0.1))

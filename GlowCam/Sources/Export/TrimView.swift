@@ -14,6 +14,7 @@ struct TrimView: View {
     @State private var start: Double = 0
     @State private var end: Double
     @State private var mute = false
+    @State private var speed: Double = 1
     @State private var isExporting = false
     @State private var exported: URL?
     @State private var toast: String?
@@ -45,13 +46,22 @@ struct TrimView: View {
                         Text("\(TimeFormat.precise(start)) → \(TimeFormat.precise(end))")
                             .font(.caption.monospacedDigit())
                         Spacer()
-                        Text("Độ dài \(TimeFormat.precise(end - start))").font(.caption).foregroundStyle(.secondary)
+                        Text("Độ dài \(TimeFormat.precise((end - start) / speed))").font(.caption).foregroundStyle(.secondary)
                     }
                     RangeSlider(lower: $start, upper: $end, bounds: 0...max(duration, 0.3),
                                 minSpan: 0.3, thumbnails: thumbnails) { t in
                         player.pause()
                         player.seek(to: CMTime(seconds: t, preferredTimescale: 600),
                                     toleranceBefore: .zero, toleranceAfter: .zero)
+                    }
+                    HStack {
+                        Text("Tốc độ").font(.subheadline)
+                        Picker("Tốc độ", selection: $speed) {
+                            ForEach(VideoTrimmer.speeds, id: \.self) { s in
+                                Text(s == 1 ? "1x" : String(format: "%gx", s)).tag(s)
+                            }
+                        }
+                        .pickerStyle(.segmented)
                     }
                     Toggle("Tắt tiếng", isOn: $mute)
 
@@ -92,7 +102,7 @@ struct TrimView: View {
             .navigationTitle("Cắt video")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Đóng") { dismiss() } } }
-            .onChange(of: "\(start)-\(end)-\(mute)") { _, _ in exported = nil }
+            .onChange(of: "\(start)-\(end)-\(mute)-\(speed)") { _, _ in exported = nil }
         }
         .preferredColorScheme(.dark)
         .onAppear(perform: installLoop)
@@ -116,7 +126,7 @@ struct TrimView: View {
 
     private func playRange() {
         player.seek(to: CMTime(seconds: start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-        player.play()
+        player.playImmediately(atRate: Float(speed))
     }
 
     private func exportAndSave() async {
@@ -124,7 +134,7 @@ struct TrimView: View {
         isExporting = true
         defer { isExporting = false }
         do {
-            let out = try await VideoTrimmer.trim(url: url, start: start, end: end, mute: mute)
+            let out = try await VideoTrimmer.trim(url: url, start: start, end: end, mute: mute, speed: speed)
             exported = out
             try await PhotoLibrary.saveVideo(at: out)
             show("Đã lưu đoạn cắt vào Ảnh")
