@@ -8,6 +8,7 @@ struct FramePickerView: View {
     @State private var model: FramePickerModel
     @State private var editing: PickedFrame?
     @State private var showCollage = false
+    @State private var showGIF = false
     @Environment(\.dismiss) private var dismiss
 
     init(item: VideoItem) {
@@ -46,6 +47,10 @@ struct FramePickerView: View {
         .foregroundStyle(.white)
         .task { await model.load() }
         .onDisappear { model.teardown() }
+        .fullScreenCover(isPresented: $showGIF) {
+            GIFMakerView(url: item.url, duration: model.duration, currentTime: model.currentTime,
+                         thumbnails: model.thumbnails)
+        }
         .fullScreenCover(isPresented: $showCollage) {
             CollageView(images: model.picked.map(\.image))
         }
@@ -70,6 +75,9 @@ struct FramePickerView: View {
                     Button { Task { await model.saveVideo() } } label: {
                         Label("Lưu video vào Ảnh", systemImage: "square.and.arrow.down")
                     }
+                }
+                Button { model.player.pause(); showGIF = true } label: {
+                    Label("Tạo GIF từ đoạn video", systemImage: "photo.stack")
                 }
                 ShareLink(item: item.url) { Label("Chia sẻ video", systemImage: "square.and.arrow.up") }
             } label: {

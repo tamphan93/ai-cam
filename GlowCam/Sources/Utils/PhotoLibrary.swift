@@ -20,6 +20,14 @@ enum PhotoLibrary {
         }
     }
 
+    /// Lưu dữ liệu ảnh nguyên bản (JPEG/HEIC/GIF động…).
+    static func save(imageData: Data) async throws {
+        try await ensureAccess()
+        try await PHPhotoLibrary.shared().performChanges {
+            PHAssetCreationRequest.forAsset().addResource(with: .photo, data: imageData, options: nil)
+        }
+    }
+
     static func saveVideo(at url: URL) async throws {
         try await ensureAccess()
         try await PHPhotoLibrary.shared().performChanges {
