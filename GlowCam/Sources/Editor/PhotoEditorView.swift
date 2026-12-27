@@ -11,8 +11,10 @@ final class PhotoEditorModel {
     var showOriginal = false
     var isSaving = false
     var toast: String?
+    private(set) var history: EditHistory<EditorState>
 
     let original: UIImage
+    @ObservationIgnored private var commitTask: Task<Void, Never>?
     @ObservationIgnored private var fullImage: CIImage?
     @ObservationIgnored private var previewImage: CIImage?
     @ObservationIgnored private var previewFaces: [FaceGeometry]?
@@ -22,6 +24,7 @@ final class PhotoEditorModel {
     init(image: UIImage, settings: BeautySettings) {
         original = image
         self.settings = settings
+        history = EditHistory(EditorState(settings: settings, adjustments: ImageAdjustments()))
         let full = image.uprightCIImage
         fullImage = full
         if let full {
@@ -39,6 +42,35 @@ final class PhotoEditorModel {
             previewFaces = await Task.detached { FaceDetector.detect(in: previewImage) }.value
             scheduleRender()
         }
+    }
+
+    var canUndo: Bool { history.canUndo }
+    var canRedo: Bool { history.canRedo }
+
+    /// Ghi lịch sử sau khi người dùng ngừng kéo 0.5s (không ghi từng bước kéo).
+    func scheduleCommit() {
+        commitTask?.cancel()
+        let state = EditorState(settings: settings, adjustments: adjustments)
+        commitTask = Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled { history.record(state) }
+        }
+    }
+
+    func undo() {
+        commitTask?.cancel()
+        history.record(EditorState(settings: settings, adjustments: adjustments))   // chốt thay đổi đang dở
+        if let s = history.undo() { restore(s) }
+    }
+
+    func redo() {
+        commitTask?.cancel()
+        if let s = history.redo() { restore(s) }
+    }
+
+    private func restore(_ s: EditorState) {
+        settings = s.settings
+        adjustments = s.adjustments
     }
 
     func scheduleRender() {
@@ -113,7 +145,15 @@ struct PhotoEditorView: View {
             HStack {
                 Button("Đóng") { dismiss() }
                 Spacer()
-                Text("Làm đẹp ảnh").font(.headline)
+                HStack(spacing: 18) {
+                    Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }
+                        .disabled(!model.canUndo && model.history.current == EditorState(settings: model.settings, adjustments: model.adjustments))
+                        .accessibilityLabel("Hoàn tác")
+                    Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward") }
+                        .disabled(!model.canRedo)
+                        .accessibilityLabel("Làm lại")
+                }
+                .font(.headline)
                 Spacer()
                 Button {
                     Task { await model.save() }
@@ -190,8 +230,8 @@ struct PhotoEditorView: View {
         .background(.black)
         .foregroundStyle(.white)
         .task { model.start() }
-        .onChange(of: model.settings) { _, _ in model.scheduleRender() }
-        .onChange(of: model.adjustments) { _, _ in model.scheduleRender() }
+        .onChange(of: model.settings) { _, _ in model.scheduleRender(); model.scheduleCommit() }
+        .onChange(of: model.adjustments) { _, _ in model.scheduleRender(); model.scheduleCommit() }
     }
 
     // MARK: Chỉnh màu
