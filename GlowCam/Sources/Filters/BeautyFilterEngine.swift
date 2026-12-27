@@ -37,6 +37,9 @@ final class BeautyFilterEngine {
         let extent = input.extent
         var image = input
 
+        if s.night > 0.01 {
+            image = nightBoost(image, amount: s.night)
+        }
         if !faces.isEmpty, s.slim > 0.01 || s.bigEyes > 0.01 {
             image = reshape(image, faces: faces, settings: s)
         }
@@ -331,6 +334,23 @@ final class BeautyFilterEngine {
     }
 
     // MARK: - Gọn mặt / mắt to
+
+    /// Thông số chế độ đêm theo mức 0...1. Thuần – có test.
+    static func nightParameters(_ amount: Double) -> (ev: Double, shadows: Double, noise: Double) {
+        let k = min(max(amount, 0), 1)
+        return (ev: 0.7 * k, shadows: 0.8 * k, noise: 0.02 + 0.04 * k)
+    }
+
+    /// Chế độ đêm: khử nhiễu, nâng vùng tối, tăng phơi sáng.
+    private func nightBoost(_ input: CIImage, amount: Double) -> CIImage {
+        let p = Self.nightParameters(amount)
+        return input
+            .applyingFilter("CINoiseReduction", parameters: ["inputNoiseLevel": p.noise, "inputSharpness": 0.4])
+            .applyingFilter("CIHighlightShadowAdjust", parameters: ["inputShadowAmount": p.shadows,
+                                                                    "inputHighlightAmount": 1.0])
+            .applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: p.ev])
+            .cropped(to: input.extent)
+    }
 
     private func reshape(_ input: CIImage, faces: [FaceGeometry], settings s: BeautySettings) -> CIImage {
         let extent = input.extent

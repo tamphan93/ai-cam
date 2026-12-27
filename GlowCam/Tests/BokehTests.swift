@@ -57,3 +57,28 @@ final class BokehTests: XCTestCase {
 private func assertNear(_ a: Int, _ b: Int, accuracy: Int, file: StaticString = #filePath, line: UInt = #line) {
     XCTAssertLessThanOrEqual(abs(a - b), accuracy, "\(a) vs \(b)", file: file, line: line)
 }
+
+final class NightModeTests: XCTestCase {
+    func testParameters() {
+        let zero = BeautyFilterEngine.nightParameters(0)
+        XCTAssertEqual(zero.ev, 0)
+        let full = BeautyFilterEngine.nightParameters(2)   // bị kẹp về 1
+        XCTAssertEqual(full.ev, 0.7, accuracy: 1e-9)
+        XCTAssertEqual(full.shadows, 0.8, accuracy: 1e-9)
+    }
+
+    func testBrightensDarkImage() {
+        let extent = CGRect(x: 0, y: 0, width: 64, height: 64)
+        let dark = CIImage(color: CIColor(red: 0.1, green: 0.1, blue: 0.1)).cropped(to: extent)
+        var s = BeautySettings.off
+        s.night = 1
+        let out = BeautyFilterEngine.shared.apply(to: dark, settings: s, faces: [])
+        XCTAssertEqual(out.extent, extent)
+        var a = [UInt8](repeating: 0, count: 4), b = a
+        let ctx = CIContext()
+        let px = CGRect(x: 32, y: 32, width: 1, height: 1)
+        ctx.render(dark, toBitmap: &a, rowBytes: 4, bounds: px, format: .RGBA8, colorSpace: nil)
+        ctx.render(out, toBitmap: &b, rowBytes: 4, bounds: px, format: .RGBA8, colorSpace: nil)
+        XCTAssertGreaterThan(Int(b[0]), Int(a[0]) + 5)
+    }
+}
