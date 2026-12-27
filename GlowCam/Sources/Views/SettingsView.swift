@@ -8,6 +8,8 @@ struct SettingsView: View {
     @AppStorage(AppPreferences.Key.mirrorFrontPhoto) private var mirrorFront = true
     @AppStorage(AppPreferences.Key.showGrid) private var showGrid = false
     @AppStorage(AppPreferences.Key.maxRecordSeconds) private var maxRecord = 0
+    @AppStorage(AppPreferences.Key.watermarkMode) private var watermarkMode = 0
+    @AppStorage(AppPreferences.Key.watermarkText) private var watermarkText = ""
     @Environment(\.dismiss) private var dismiss
     @State private var store = CaptureStore.shared
     @State private var confirmClear = false
@@ -34,6 +36,12 @@ struct SettingsView: View {
                 Section {
                     Toggle("Lưu ảnh camera trước như gương", isOn: $mirrorFront)
                     Toggle("Hiện lưới căn khung (1/3)", isOn: $showGrid)
+                    Picker("Hình mờ", selection: $watermarkMode) {
+                        ForEach(Watermark.Mode.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                    }
+                    if watermarkMode == Watermark.Mode.text.rawValue {
+                        TextField("Nội dung hình mờ", text: $watermarkText)
+                    }
                 } header: {
                     Text("Ảnh chụp")
                 } footer: {

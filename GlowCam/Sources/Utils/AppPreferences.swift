@@ -10,6 +10,8 @@ enum AppPreferences {
         static let mirrorFrontPhoto = "glowcam.mirrorFrontPhoto"
         static let showGrid = "glowcam.showGrid"
         static let maxRecordSeconds = "glowcam.maxRecordSeconds"
+        static let watermarkMode = "glowcam.watermarkMode"
+        static let watermarkText = "glowcam.watermarkText"
     }
 
     static func register() {
@@ -29,6 +31,11 @@ enum AppPreferences {
 
     /// Giới hạn độ dài quay (giây), 0 = không giới hạn.
     static var maxRecordSeconds: Int { UserDefaults.standard.integer(forKey: Key.maxRecordSeconds) }
+
+    static var watermarkMode: Watermark.Mode {
+        Watermark.Mode(rawValue: UserDefaults.standard.integer(forKey: Key.watermarkMode)) ?? .off
+    }
+    static var watermarkText: String { UserDefaults.standard.string(forKey: Key.watermarkText) ?? "" }
 
     static var videoCodec: AVVideoCodecType { useHEVC ? .hevc : .h264 }
 

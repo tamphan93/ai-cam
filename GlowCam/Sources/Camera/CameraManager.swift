@@ -498,10 +498,13 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
         let engine = self.engine
 
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = original
+            let rendered = original
                 ? engine.render(image, settings: .off, faces: [])
                 : engine.render(image, settings: settings)
-            guard let result else { return }
+            guard let rendered else { return }
+            let mark = Watermark.content(mode: AppPreferences.watermarkMode,
+                                         custom: AppPreferences.watermarkText, date: Date())
+            let result = Watermark.apply(mark, to: rendered)
             DispatchQueue.main.async { self.lastPhoto = result }
             if let jpeg = result.jpegData(compressionQuality: 0.92) {
                 Task { @MainActor in try? CaptureStore.shared.addPhoto(data: jpeg) }
