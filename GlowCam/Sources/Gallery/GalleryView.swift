@@ -16,6 +16,7 @@ struct GalleryView: View {
     @State private var collageImages: CollageImages?
     @State private var toast: String?
     @State private var isWorking = false
+    @State private var sort: GallerySort = .newest
     @Environment(\.dismiss) private var dismiss
 
     struct CollageImages: Identifiable {
@@ -28,11 +29,13 @@ struct GalleryView: View {
     enum Filter: String, CaseIterable { case all = "Tất cả", photo = "Ảnh", video = "Video" }
 
     private var shown: [CaptureItem] {
+        let base: [CaptureItem]
         switch filter {
-        case .all: return store.items
-        case .photo: return store.items.filter { $0.kind == .photo }
-        case .video: return store.items.filter { $0.kind == .video }
+        case .all: base = store.items
+        case .photo: base = store.items.filter { $0.kind == .photo }
+        case .video: base = store.items.filter { $0.kind == .video }
         }
+        return sort.sorted(base) { MediaInfo.fileSize($0.url) }
     }
 
     var body: some View {
@@ -86,6 +89,14 @@ struct GalleryView: View {
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if !selecting {
+                        Menu {
+                            Picker("Sắp xếp", selection: $sort) {
+                                ForEach(GallerySort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                            }
+                        } label: {
+                            Image(systemName: "arrow.up.arrow.down")
+                        }
+                        .accessibilityLabel("Sắp xếp")
                         PhotosPicker(selection: $photoPick, matching: .images) {
                             Image(systemName: "photo.badge.plus")
                         }
@@ -242,6 +253,8 @@ struct CapturedPhotoView: View {
     @State private var image: UIImage?
     @State private var editing = false
     @State private var confirmDelete = false
+    @State private var info: MediaInfo?
+    @State private var showInfo = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -264,6 +277,9 @@ struct CapturedPhotoView: View {
                     Button { editing = true } label: { Label("Sửa", systemImage: "wand.and.stars") }
                         .disabled(image == nil)
                     Spacer()
+                    Button { showInfo = true } label: { Image(systemName: "info.circle") }
+                        .accessibilityLabel("Thông tin")
+                    Spacer()
                     Button(role: .destructive) { confirmDelete = true } label: { Image(systemName: "trash") }
                 }
             }
@@ -275,6 +291,16 @@ struct CapturedPhotoView: View {
                 }
             } message: {
                 Text("Bản đã lưu trong ứng dụng Ảnh không bị ảnh hưởng.")
+            }
+            .sheet(isPresented: $showInfo) {
+                List {
+                    LabeledContent("Ngày chụp", value: item.date.formatted(date: .long, time: .shortened))
+                    LabeledContent("Độ phân giải", value: MediaInfo.resolutionText(info?.pixelSize))
+                    LabeledContent("Dung lượng", value: ByteCountFormatter.string(fromByteCount: info?.bytes ?? 0, countStyle: .file))
+                    LabeledContent("Tên file", value: item.url.lastPathComponent)
+                }
+                .presentationDetents([.medium])
+                .task { info = await MediaInfo.load(item) }
             }
         }
         .preferredColorScheme(.dark)
