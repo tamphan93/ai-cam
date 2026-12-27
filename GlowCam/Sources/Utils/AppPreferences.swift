@@ -12,6 +12,7 @@ enum AppPreferences {
         static let maxRecordSeconds = "glowcam.maxRecordSeconds"
         static let watermarkMode = "glowcam.watermarkMode"
         static let watermarkText = "glowcam.watermarkText"
+        static let smileShutter = "glowcam.smileShutter"
     }
 
     static func register() {
@@ -36,6 +37,8 @@ enum AppPreferences {
         Watermark.Mode(rawValue: UserDefaults.standard.integer(forKey: Key.watermarkMode)) ?? .off
     }
     static var watermarkText: String { UserDefaults.standard.string(forKey: Key.watermarkText) ?? "" }
+
+    static var smileShutter: Bool { UserDefaults.standard.bool(forKey: Key.smileShutter) }
 
     static var videoCodec: AVVideoCodecType { useHEVC ? .hevc : .h264 }
 

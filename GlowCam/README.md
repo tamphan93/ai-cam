@@ -15,6 +15,7 @@ kèm tính năng **tự chọn ảnh từ video đã quay**.
   - **Son môi** (5 màu, mặt nạ theo viền môi), **Má hồng**, **Làm nét**
   - **Xoá phông**: làm mờ nền bằng Vision person segmentation
   - **Sáng mắt**, **Trắng răng** (theo viền mắt / vùng miệng)
+  - **Chế độ đêm**: khử nhiễu, nâng vùng tối, tăng phơi sáng
 - **Sticker theo khuôn mặt**: vương miện, kính, tim, hoa, lấp lánh – bám theo độ nghiêng đầu
 - 9 **bộ lọc màu** (Tự nhiên, Hồng, Trong trẻo, Ấm, Lạnh, Hoài cổ, Phai, Đen trắng) + chỉnh cường độ
 - Giữ nút **so sánh** để xem ảnh gốc
@@ -25,6 +26,7 @@ kèm tính năng **tự chọn ảnh từ video đã quay**.
 - Chế độ **Ảnh** (lưu thẳng vào thư viện Ảnh) và **Video** (quay video **đã làm đẹp** kèm âm thanh,
   **tạm dừng / tiếp tục** – các đoạn được nối liền, **giới hạn 15/30/60 giây** với vòng tiến độ)
 - **Giữ nút chụp** để chụp liên tục 4 ảnh/giây (tối đa 30)
+- **Cười để chụp** (bật trong Cài đặt) và **hình mờ** ngày giờ / chữ tuỳ chọn trên ảnh
 - Thông số làm đẹp được nhớ giữa các lần mở app
 
 - **Mẫu làm đẹp**: 5 mẫu dựng sẵn (Tự nhiên, Ngọt ngào, Idol, Trong veo…) + lưu mẫu riêng
@@ -51,11 +53,12 @@ Tự mở sau khi quay xong, hoặc bấm **"Ảnh từ video"** để chọn vi
 - Ảnh/video đã chụp lưu trong app, lưới 3 cột lọc Ảnh/Video
 - Mở lại video để chọn khung, mở ảnh để sửa tiếp; làm đẹp ảnh có sẵn trong ứng dụng Ảnh
 - **Chọn nhiều**: chia sẻ, lưu vào Ảnh, ghép ảnh, xoá hàng loạt
+- **Sắp xếp** (mới / cũ / dung lượng) và **thông tin ảnh** (độ phân giải, dung lượng)
 
 ### ✨ Trình sửa ảnh
 - Áp các hiệu ứng làm đẹp/bộ lọc lên ảnh tĩnh (khung lấy từ video hoặc ảnh từ thư viện)
 - **Chỉnh màu** (sáng, tương phản, bão hoà, nhiệt độ, viền tối), **cắt** (1:1, 3:4, 4:5, 9:16, 16:9) và **xoay**
-- **So sánh trước/sau** bằng vạch chia kéo được
+- **So sánh trước/sau** bằng vạch chia kéo được, **hoàn tác / làm lại** (50 bước)
 - Xem trước nhanh, lưu ở độ phân giải gốc; giữ ảnh để so sánh
 
 ## Yêu cầu
@@ -97,7 +100,7 @@ trích khung, gợi ý khung đẹp, tìm khung nét nhất, cắt video (kể c
 ## Phát hành
 - `Resources/PrivacyInfo.xcprivacy`: khai báo lý do dùng UserDefaults (CA92.1) và thời gian file (C617.1),
   không thu thập dữ liệu, không tracking
-- Phiên bản 1.3 (build 4) trong `project.yml`
+- Phiên bản 1.4 (build 5) trong `project.yml`
 
 ## Cấu trúc code
 ```

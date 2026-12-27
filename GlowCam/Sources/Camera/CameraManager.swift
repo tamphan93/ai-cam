@@ -83,6 +83,8 @@ final class CameraManager: NSObject {
     @ObservationIgnored private var recorder: VideoRecorder?
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var burstTimer: Timer?
+    @ObservationIgnored private let smileDetector = SmileDetector()   // chỉ dùng trên dataQueue
+    @ObservationIgnored private var smileCheckCount = 0
 
     override init() {
         super.init()
@@ -463,6 +465,16 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
             }
         }
         renderer.update(processed)
+
+        // Cười để chụp: đọc cài đặt thưa thớt, phát hiện trên ảnh gốc (chưa làm đẹp)
+        smileCheckCount += 1
+        if smileCheckCount % 8 == 0, AppPreferences.smileShutter, !wantsRecording, recorder == nil,
+           smileDetector.process(source, now: time.seconds) {
+            DispatchQueue.main.async {
+                guard !self.isRecording, !self.isBursting else { return }
+                self.capturePhoto(flash: .off)   // nháy màn hình như chụp thường
+            }
+        }
 
         if wantsRecording, recorder == nil {
             let size = processed.extent.size

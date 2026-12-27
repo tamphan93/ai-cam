@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage(AppPreferences.Key.maxRecordSeconds) private var maxRecord = 0
     @AppStorage(AppPreferences.Key.watermarkMode) private var watermarkMode = 0
     @AppStorage(AppPreferences.Key.watermarkText) private var watermarkText = ""
+    @AppStorage(AppPreferences.Key.smileShutter) private var smileShutter = false
     @Environment(\.dismiss) private var dismiss
     @State private var store = CaptureStore.shared
     @State private var confirmClear = false
@@ -36,6 +37,7 @@ struct SettingsView: View {
                 Section {
                     Toggle("Lưu ảnh camera trước như gương", isOn: $mirrorFront)
                     Toggle("Hiện lưới căn khung (1/3)", isOn: $showGrid)
+                    Toggle("Cười để chụp", isOn: $smileShutter)
                     Picker("Hình mờ", selection: $watermarkMode) {
                         ForEach(Watermark.Mode.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
                     }
